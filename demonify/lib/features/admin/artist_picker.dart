@@ -14,10 +14,13 @@ import 'admin_api.dart';
 /// Künstlerauswahl mit Live-Vorschlägen ab dem ersten Buchstaben (ohne Enter),
 /// Profilbild in den Vorschlägen und „Neuen Künstler erstellen“.
 class ArtistPickerField extends ConsumerStatefulWidget {
-  const ArtistPickerField({super.key, required this.onSelected, this.hint, this.excludeIds = const []});
+  const ArtistPickerField({super.key, required this.onSelected, this.hint, this.excludeIds = const [], this.studio = false});
   final ValueChanged<ArtistRef> onSelected;
   final String? hint;
   final List<String> excludeIds;
+
+  /// Künstlerbereich: nur vorhandene Katalogkünstler als Mitwirkende, kein Anlegen
+  final bool studio;
 
   @override
   ConsumerState<ArtistPickerField> createState() => _ArtistPickerFieldState();
@@ -50,7 +53,7 @@ class _ArtistPickerFieldState extends ConsumerState<ArtistPickerField> {
       return;
     }
     _debounce = Timer(const Duration(milliseconds: 120), () async {
-      final admin = ref.read(adminApiProvider);
+      final admin = ref.read(widget.studio ? studioUploadApiProvider : adminApiProvider);
       if (admin == null) return;
       _cancel?.cancel();
       final cancel = _cancel = CancelToken();
@@ -106,6 +109,7 @@ class _ArtistPickerFieldState extends ConsumerState<ArtistPickerField> {
                     onTap: () => _select(a),
                   ),
                 if (_items.isEmpty) ListTile(dense: true, title: Text(s.adminNoArtistFound, style: const TextStyle(color: DColors.textMuted))),
+                if (!widget.studio)
                 ListTile(
                   leading: const Icon(Icons.person_add_alt_1_rounded, color: DColors.primary),
                   title: Text(s.adminCreateArtistNamed(q), style: const TextStyle(color: DColors.primaryHover, fontWeight: FontWeight.w700)),

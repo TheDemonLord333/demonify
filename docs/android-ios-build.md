@@ -93,6 +93,11 @@ flutter build ios --config-only
 2. `ios/Runner.xcworkspace` in Xcode öffnen → Target **Runner** → *Signing & Capabilities*:
    - Team auswählen, Bundle Identifier `me.thedemonlord333.demonify` belassen.
    - *Background Modes* ist bereits über `Info.plist` gesetzt (`UIBackgroundModes: audio`); in Xcode wird „Audio, AirPlay, and Picture in Picture“ als aktiv angezeigt.
+   - *Associated Domains* (für Universal Links) ist über `Runner/Runner.entitlements` gesetzt
+     (`applinks:demonify.thedemonlord333.me`). Bei automatischer Signierung aktiviert Xcode die Capability in der
+     App-ID selbst; bei manuell erzeugten Profilen (Ad Hoc) vorher im Apple-Developer-Portal unter *Identifiers →
+     me.thedemonlord333.demonify* „Associated Domains“ einschalten und das Profil **neu erzeugen** – sonst schlägt das
+     Signieren fehl. Details: [links-und-apps.md](links-und-apps.md).
 3. Auf ein angeschlossenes iPhone:
 
 ```bash

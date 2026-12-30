@@ -32,8 +32,8 @@ cd "$RELEASE/backend"
 npm ci --no-audit --no-fund
 npm run build
 
-echo "==> Verwaltungswebseite bauen"
-cd "$RELEASE/admin-web"
+echo "==> Webversion und Verwaltung bauen"
+cd "$RELEASE/web"
 npm ci --no-audit --no-fund
 npm run build
 rm -rf node_modules

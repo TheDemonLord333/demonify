@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createTestEnv, makeAudio, makePng, makeUser, uploadFileChunked, exists, waitFor, tokenFromMail, type TestEnv } from './helpers.js';
 import { signToken } from '../src/lib/tokens.js';
+import { buildApp } from '../src/app.js';
 import { runLibraryScan } from '../src/services/scanner.js';
 import fsp from 'node:fs/promises';
 import { vi } from 'vitest';
@@ -848,6 +849,186 @@ describe('Ersteinrichtung, E-Mail und Passwort vergessen', () => {
     const reset = await send('PATCH', `/admin/users/${u.id}`, admin.auth, { password: 'AdminReset123' });
     expect(reset.json().user.mustChangePassword).toBe(true);
     expect((await login('umbenannt', 'AdminReset123')).json().user.mustChangePassword).toBe(true);
+  });
+});
+
+describe('Account-Künstler, Künstlerbereich und gebundener Upload', () => {
+  const fx = () => path.join(env.root, 'fixtures-studio');
+  let carla: Awaited<ReturnType<typeof makeUser>>;
+  let dora: Awaited<ReturnType<typeof makeUser>>;
+
+  it('ein eigener Künstler pro Konto – auch bei parallelen Anfragen; vorhandene Katalogkünstler werden nicht übernommen', async () => {
+    carla = await makeUser(env, 'carla');
+    dora = await makeUser(env, 'dora');
+    expect((await get('/studio', carla.auth)).json()).toMatchObject({ artist: null, releases: [] });
+    // Name eines vorhandenen Katalogkünstlers → abgelehnt, keine Zuordnung
+    expect((await send('POST', '/studio/artist', carla.auth, { name: 'upload künstler' })).json().error.code).toBe('ARTIST_EXISTS');
+    // Parallel: genau einer gewinnt
+    const results = await Promise.all(['Carla Eins', 'Carla Zwei', 'Carla Drei'].map((name) => send('POST', '/studio/artist', carla.auth, { name })));
+    expect(results.filter((r) => r.statusCode === 201)).toHaveLength(1);
+    expect(results.filter((r) => r.statusCode === 409).every((r) => ['ARTIST_ALREADY_OWNED', 'ARTIST_EXISTS'].includes(r.json().error.code))).toBe(true);
+    expect(await env.db.artist.count({ where: { ownerUserId: carla.id } })).toBe(1);
+    const again = await send('POST', '/studio/artist', carla.auth, { name: 'Carla Vier' });
+    expect(again.json().error.code).toBe('ARTIST_ALREADY_OWNED');
+    // Folgen macht niemanden zum Eigentümer
+    const own = (await get('/studio', carla.auth)).json().artist;
+    await send('PUT', `/library/artists/${own.id}`, dora.auth);
+    expect((await get('/studio', dora.auth)).json().artist).toBeNull();
+    // Admin kann Dora nicht zusätzlich Carlas Künstler zuordnen, wenn Dora schon einen hat
+    const doraArtist = (await send('POST', '/studio/artist', dora.auth, { name: 'Dora Band' })).json().artist;
+    const assign = await send('PATCH', `/admin/artists/${own.id}`, admin.auth, { ownerUserId: dora.id });
+    expect(assign.json().error.code).toBe('ARTIST_ALREADY_OWNED');
+    expect(doraArtist.name).toBe('Dora Band');
+    // Normale Nutzer dürfen keine Admin-Uploads verwenden
+    expect((await get('/admin/uploads/config', carla.auth)).statusCode).toBe(403);
+  });
+
+  it('Upload ist fest an den eigenen Künstler gebunden; fremde Uploads und Veröffentlichungen sind tabu', async () => {
+    await fs.mkdir(fx(), { recursive: true });
+    makeAudio(path.join(fx(), 'c1.flac'), { freq: 610, tags: { title: 'Carlas Song' } });
+    makeAudio(path.join(fx(), 'd1.flac'), { freq: 620 });
+    makePng(path.join(fx(), 'cover.png'), 'red');
+    const own = (await get('/studio', carla.auth)).json().artist;
+    const doraArtist = (await get('/studio', dora.auth)).json().artist;
+    const up = await uploadFileChunked(env, carla.auth, path.join(fx(), 'c1.flac'), 'AUDIO', undefined, 'studio');
+    const cov = await uploadFileChunked(env, carla.auth, path.join(fx(), 'cover.png'), 'IMAGE', undefined, 'studio');
+    const doraUp = await uploadFileChunked(env, dora.auth, path.join(fx(), 'd1.flac'), 'AUDIO', undefined, 'studio');
+    expect(up.upload.status).toBe('VALIDATED');
+    // Fremder Upload ist nicht sichtbar
+    expect((await get(`/studio/uploads/${doraUp.upload.id}`, carla.auth)).statusCode).toBe(404);
+    const track = (uploadId: string, artistIds: string[]) => ({ uploadId, title: 'Carlas Song', discNumber: 1, trackNumber: 1, artistIds, featuredArtistIds: [] });
+    const commit = (body: object) => send('POST', '/studio/releases/commit', carla.auth, { idempotencyKey: crypto.randomUUID(), ...body });
+    const newRelease = { mode: 'new', title: 'Carlas Single', type: 'SINGLE', year: 2026, coverUploadId: cov.upload.id };
+    // Fremder Künstler als Albumkünstler
+    expect((await commit({ artistId: doraArtist.id, release: newRelease, tracks: [track(up.upload.id, [doraArtist.id])] })).statusCode).toBe(403);
+    // Eigener Albumkünstler, aber fremder Hauptkünstler
+    expect((await commit({ artistId: own.id, release: newRelease, tracks: [track(up.upload.id, [doraArtist.id, own.id])] })).statusCode).toBe(403);
+    // Upload einer anderen Person
+    expect((await commit({ artistId: own.id, release: newRelease, tracks: [track(doraUp.upload.id, [own.id])] })).statusCode).toBe(404);
+    // Korrekt: eigener Hauptkünstler, Mitwirkende erlaubt
+    const ok = await commit({ artistId: own.id, release: newRelease, tracks: [{ ...track(up.upload.id, [own.id]), featuredArtistIds: [doraArtist.id] }] });
+    expect(ok.statusCode, ok.body).toBe(200);
+    const releaseId = ok.json().result.releaseId;
+    expect(await exists(path.join(env.config.MUSIC_DIR, own.name, 'Singles', '2026 - Carlas Single', 'audio.flac'))).toBe(true);
+    const studio = (await get('/studio', carla.auth)).json();
+    expect(studio.releases.map((r: { title: string }) => r.title)).toEqual(['Carlas Single']);
+    // Doras Veröffentlichungen/Erweiterungen fremder Releases
+    expect((await send('POST', '/studio/releases/commit', dora.auth, { idempotencyKey: crypto.randomUUID(), artistId: doraArtist.id, release: { mode: 'existing', releaseId }, tracks: [track(doraUp.upload.id, [doraArtist.id])] })).statusCode).toBe(404);
+    expect((await send('DELETE', `/studio/releases/${releaseId}`, dora.auth)).statusCode).toBe(404);
+    expect((await send('PATCH', `/studio/releases/${releaseId}`, dora.auth, { title: 'Gekapert' })).statusCode).toBe(404);
+    // Eigentümer bearbeitet und sieht es in der Katalogansicht
+    expect((await send('PATCH', `/studio/releases/${releaseId}`, carla.auth, { genre: 'Synthpop' })).json().release.genre).toBe('Synthpop');
+    expect((await get(`/releases/${releaseId}`, dora.auth)).json().release.title).toBe('Carlas Single');
+  });
+
+  it('eigenen Künstler löschen (Dateien → Papierkorb, Kollaborationen bleiben) und danach neu anlegen', async () => {
+    const own = (await get('/studio', carla.auth)).json().artist;
+    const doraArtist = (await get('/studio', dora.auth)).json().artist;
+    const preview = await get('/studio/artist/delete-preview', carla.auth);
+    expect(preview.json()).toMatchObject({ ownReleases: 1, ownTracks: 1 });
+    const del = await send('DELETE', '/studio/artist', carla.auth);
+    expect(del.statusCode, del.body).toBe(200);
+    expect(del.json().movedFiles).toBe(1);
+    expect(await env.db.artist.findUnique({ where: { id: own.id } })).toBeNull();
+    // Doras Künstler (Mitwirkende) bleibt bestehen (manuell angelegt)
+    expect(await env.db.artist.findUnique({ where: { id: doraArtist.id } })).not.toBeNull();
+    expect((await get('/studio', carla.auth)).json().artist).toBeNull();
+    const fresh = await send('POST', '/studio/artist', carla.auth, { name: 'Carla Neu' });
+    expect(fresh.statusCode).toBe(201);
+    // Nächster Scan holt nichts zurück
+    const s = await runLibraryScan(env.db, env.config);
+    expect(s.added).toBe(0);
+  });
+
+  it('Dev-Künstler und eigener Künstler stehen als feste Mediathek-Einträge bereit; Kontolöschung behält den Künstler', async () => {
+    const dev = (await send('POST', '/admin/artists', admin.auth, { name: 'Dev Band' })).json().artist;
+    expect((await send('PATCH', `/admin/artists/${dev.id}`, carla.auth, { isDevArtist: true })).statusCode).toBe(403);
+    expect((await send('PATCH', `/admin/artists/${dev.id}`, admin.auth, { isDevArtist: true })).json().artist.isDevArtist).toBe(true);
+    const pinned = (await get('/library/pinned', carla.auth)).json();
+    expect(pinned.devArtists.map((a: { name: string }) => a.name)).toEqual(['Dev Band']);
+    expect(pinned.ownArtist.name).toBe('Carla Neu');
+    expect((await get('/library/pinned', bob.auth)).json().ownArtist).toBeNull();
+    const list = (await get('/admin/artists?q=carla', admin.auth)).json().items;
+    expect(list[0].owner.username).toBe('carla');
+    // Konto löschen → Künstler bleibt im Katalog, ohne Eigentümer
+    const carlaArtist = await env.db.artist.findFirstOrThrow({ where: { ownerUserId: carla.id } });
+    expect((await send('DELETE', '/me', carla.auth, { password: 'TestPasswort123' })).statusCode).toBe(200);
+    expect((await env.db.artist.findUniqueOrThrow({ where: { id: carlaArtist.id } })).ownerUserId).toBeNull();
+  });
+});
+
+describe('Playlist-Sichtbarkeit und Rollen', () => {
+  it('private Playlists bleiben privat, öffentliche sind per Link lesbar, aber nur vom Besitzer änderbar', async () => {
+    const track = await env.db.track.findFirstOrThrow({ where: { available: true } });
+    const created = await send('POST', '/playlists', alice.auth, { name: 'Alices Mix', trackIds: [track.id] });
+    const id = created.json().playlist.id;
+    expect(created.json().playlist.visibility).toBe('PRIVATE');
+    expect((await get(`/playlists/${id}`, bob.auth)).statusCode).toBe(404);
+    expect((await send('PATCH', `/playlists/${id}`, bob.auth, { visibility: 'PUBLIC' })).statusCode).toBe(404);
+    expect((await send('PATCH', `/playlists/${id}`, alice.auth, { visibility: 'PUBLIC' })).json().playlist.visibility).toBe('PUBLIC');
+    const seen = await get(`/playlists/${id}`, bob.auth);
+    expect(seen.statusCode).toBe(200);
+    expect(seen.json().playlist).toMatchObject({ isOwner: false, visibility: 'PUBLIC', owner: { id: alice.id } });
+    expect(seen.json().entries).toHaveLength(1);
+    // Nur lesen: keine Änderungen durch andere
+    expect((await send('POST', `/playlists/${id}/tracks`, bob.auth, { trackIds: [track.id] })).statusCode).toBe(404);
+    expect((await send('DELETE', `/playlists/${id}/entries/${seen.json().entries[0].entryId}`, bob.auth)).statusCode).toBe(404);
+    expect((await send('PUT', `/playlists/${id}/order`, bob.auth, { entryIds: [] })).statusCode).toBe(404);
+    expect((await send('DELETE', `/playlists/${id}`, bob.auth)).statusCode).toBe(404);
+    // Nicht in Bobs eigener Liste/Suche
+    expect((await get('/playlists', bob.auth)).json().items.map((p: { id: string }) => p.id)).not.toContain(id);
+    // Zurück auf privat → bereits geteilter Link wirkt sofort nicht mehr
+    await send('PATCH', `/playlists/${id}`, alice.auth, { visibility: 'PRIVATE' });
+    expect((await get(`/playlists/${id}`, bob.auth)).statusCode).toBe(404);
+    expect((await get(`/playlists/${id}`, alice.auth)).json().playlist.isOwner).toBe(true);
+    // Gelöschte Playlist → 404
+    await send('DELETE', `/playlists/${id}`, alice.auth);
+    expect((await get(`/playlists/${id}`, alice.auth)).statusCode).toBe(404);
+  });
+
+  it('Hörverlauf nimmt Wiedergaben aus Autoplay und geteilten Song-Links an', async () => {
+    const track = await env.db.track.findFirstOrThrow({ where: { available: true } });
+    for (const contextType of ['autoplay', 'track']) {
+      expect((await send('POST', '/library/history', alice.auth, { trackId: track.id, contextType })).statusCode).toBe(200);
+    }
+  });
+
+  it('bestehende Playlists ohne Einstellung sind privat (Migrationsstandard)', async () => {
+    const p = await env.db.playlist.create({ data: { ownerId: alice.id, name: 'Alt', searchText: 'alt' } });
+    expect(p.visibility).toBe('PRIVATE');
+  });
+
+  it('Admin macht Benutzer zum Admin – wirkt sofort mit der bestehenden Sitzung', async () => {
+    const eve = await makeUser(env, 'eve');
+    expect((await get('/admin/stats', eve.auth)).statusCode).toBe(403);
+    expect((await send('PATCH', `/admin/users/${eve.id}`, admin.auth, { role: 'ADMIN' })).json().user.role).toBe('ADMIN');
+    expect((await get('/admin/stats', eve.auth)).statusCode).toBe(200);
+    expect((await get('/me', eve.auth)).json().user.role).toBe('ADMIN');
+    await send('PATCH', `/admin/users/${eve.id}`, admin.auth, { role: 'USER' });
+    expect((await get('/admin/stats', eve.auth)).statusCode).toBe(403);
+  });
+});
+
+describe('Domain-Zuordnungsdateien', () => {
+  it('apple-app-site-association und assetlinks.json als JSON', async () => {
+    const aasa = await env.app.inject({ method: 'GET', url: '/.well-known/apple-app-site-association' });
+    expect(aasa.statusCode).toBe(200);
+    expect(aasa.headers['content-type']).toContain('application/json');
+    const details = aasa.json().applinks.details[0];
+    expect(details.appIDs).toEqual(['LWL7HM459L.me.thedemonlord333.demonify']);
+    expect(details.components).toContainEqual({ '/': '/track/*' });
+    expect(details.components).toContainEqual({ '/': '/playlist/*' });
+    expect(details.components).toContainEqual({ '/': '/api/*', exclude: true });
+    const al = await env.app.inject({ method: 'GET', url: '/.well-known/assetlinks.json' });
+    expect(al.json()).toEqual([]); // ohne Fingerabdruck keine Verknüpfung
+    // Zweite App-Instanz mit Fingerabdruck (gleiche Datenbank, ohne Zurücksetzen)
+    const app2 = await buildApp({ ...env.config, ANDROID_CERT_SHA256: ['AA:BB:CC'] }, env.db, { logger: false, startWorker: false });
+    try {
+      const al2 = await app2.inject({ method: 'GET', url: '/.well-known/assetlinks.json' });
+      expect(al2.json()[0].target).toEqual({ namespace: 'android_app', package_name: 'me.thedemonlord333.demonify', sha256_cert_fingerprints: ['AA:BB:CC'] });
+    } finally {
+      await app2.close();
+    }
   });
 });
 

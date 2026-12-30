@@ -9,14 +9,18 @@ import '../auth/auth_controller.dart';
 import '../catalog/models.dart';
 
 /// Gleiche Verwaltungs-APIs wie die Webseite (/api/v1/admin/...). Der Server prüft die Adminrolle.
+/// Mit [scope] = 'studio' laufen Upload, Abschluss, Vorschläge und Veröffentlichungsliste über den
+/// Künstlerbereich normaler Nutzer (nur eigene Uploads, fest der eigene Künstler – serverseitig geprüft).
 class AdminApi {
-  AdminApi(this.api);
+  AdminApi(this.api, {this.scope = 'admin'});
   final ApiClient api;
+  final String scope;
+  bool get isStudio => scope == 'studio';
 
   Future<Map<String, dynamic>> stats() => api.get('admin/stats');
 
   Future<({List<ArtistRef> items, ArtistRef? exact})> suggestArtists(String q, {CancelToken? cancel}) async {
-    final r = await api.get('admin/artists/suggest', query: {'q': q, 'limit': 8}, cancel: cancel);
+    final r = await api.get('$scope/artists/suggest', query: {'q': q, 'limit': 8}, cancel: cancel);
     return (
       items: (r['items'] as List).map((e) => ArtistRef.fromJson(e as Map<String, dynamic>)).toList(),
       exact: r['exactMatch'] == null ? null : ArtistRef.fromJson(r['exactMatch'] as Map<String, dynamic>),
@@ -48,9 +52,9 @@ class AdminApi {
   Future<void> removeArtistImage(String id) => api.delete('admin/artists/$id/image');
 
   Future<List<Release>> releases({String? artistId, ReleaseType? type, String? q}) async {
-    final r = await api.get('admin/releases', query: {
+    final r = await api.get(isStudio ? 'studio/releases' : 'admin/releases', query: {
       'limit': 100,
-      'artistId': ?artistId,
+      if (!isStudio) 'artistId': ?artistId,
       if (type != null) 'type': type.apiName,
       if (q != null && q.isNotEmpty) 'q': q,
     });
@@ -65,7 +69,7 @@ class AdminApi {
   Future<void> setTrackCover(String id, String uploadId) => api.put('admin/tracks/$id/cover', {'uploadId': uploadId});
   Future<void> removeTrackCover(String id) => api.delete('admin/tracks/$id/cover');
 
-  Future<Map<String, dynamic>> commit(Map<String, dynamic> body) => api.post('admin/releases/commit', body);
+  Future<Map<String, dynamic>> commit(Map<String, dynamic> body) => api.post('$scope/releases/commit', body);
 
   Future<List<Map<String, dynamic>>> users() async => ((await api.get('admin/users'))['items'] as List).cast<Map<String, dynamic>>();
   Future<void> createUser(Map<String, dynamic> body) => api.post('admin/users', body);
@@ -108,13 +112,13 @@ class AdminApi {
     int chunk;
     int offset;
     if (resumeId != null) {
-      final st = await api.get('admin/uploads/$resumeId');
-      final cfg = await api.get('admin/uploads/config');
+      final st = await api.get('$scope/uploads/$resumeId');
+      final cfg = await api.get('$scope/uploads/config');
       id = resumeId;
       chunk = (cfg['chunkSize'] as num).toInt();
       offset = ((st['upload'] as Map)['receivedSize'] as num).toInt();
     } else {
-      final r = await api.post('admin/uploads', {'kind': kind, 'filename': filename, 'size': size});
+      final r = await api.post('$scope/uploads', {'kind': kind, 'filename': filename, 'size': size});
       id = (r['upload'] as Map)['id'] as String;
       chunk = (r['chunkSize'] as num).toInt();
       offset = 0;
@@ -124,7 +128,7 @@ class AdminApi {
       final end = (offset + chunk).clamp(0, size);
       try {
         final res = await api.dio.put<dynamic>(
-          'admin/uploads/$id/content',
+          '$scope/uploads/$id/content',
           data: file.openRead(offset, end),
           cancelToken: cancel,
           options: Options(
@@ -149,7 +153,7 @@ class AdminApi {
         if ((ex.isNetwork || (ex.status ?? 0) >= 500) && retries < 5) {
           retries++;
           await Future<void>.delayed(Duration(seconds: 1 << retries));
-          final st = await api.get('admin/uploads/$id');
+          final st = await api.get('$scope/uploads/$id');
           offset = ((st['upload'] as Map)['receivedSize'] as num).toInt();
           continue;
         }
@@ -157,14 +161,14 @@ class AdminApi {
       }
     }
     onProgress(1, 'validate');
-    final done = await api.post('admin/uploads/$id/complete');
+    final done = await api.post('$scope/uploads/$id/complete');
     final u = done['upload'] as Map<String, dynamic>;
     return UploadResult(id: id, valid: u['status'] == 'VALIDATED', error: u['error'] as String?, probe: (u['probe'] as Map?)?.cast<String, dynamic>());
   }
 
   Future<void> abortUpload(String id) async {
     try {
-      await api.delete('admin/uploads/$id');
+      await api.delete('$scope/uploads/$id');
     } catch (_) {}
   }
 }
@@ -180,4 +184,10 @@ class UploadResult {
 final adminApiProvider = Provider<AdminApi?>((ref) {
   final api = ref.watch(apiProvider);
   return api == null ? null : AdminApi(api);
+});
+
+/// Upload & Co. für den eigenen Account-Künstler (alle angemeldeten Nutzer)
+final studioUploadApiProvider = Provider<AdminApi?>((ref) {
+  final api = ref.watch(apiProvider);
+  return api == null ? null : AdminApi(api, scope: 'studio');
 });

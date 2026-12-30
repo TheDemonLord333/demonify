@@ -31,6 +31,7 @@ class AppShell extends ConsumerWidget {
       _Dest('/home', Icons.home_outlined, Icons.home_rounded, s.navHome),
       _Dest('/search', Icons.search_outlined, Icons.search_rounded, s.navSearch),
       _Dest('/library', Icons.library_music_outlined, Icons.library_music_rounded, s.navLibrary),
+      _Dest('/studio', Icons.mic_external_on_outlined, Icons.mic_external_on_rounded, s.navStudio),
       if (isAdmin) _Dest('/admin', Icons.admin_panel_settings_outlined, Icons.admin_panel_settings_rounded, s.navAdmin),
     ];
     final index = _indexFor(location, dests);
@@ -148,5 +149,6 @@ void rememberTab(String location) {
   if (location.startsWith('/home')) _lastIndex = 0;
   if (location.startsWith('/search')) _lastIndex = 1;
   if (location.startsWith('/library')) _lastIndex = 2;
-  if (location.startsWith('/admin')) _lastIndex = 3;
+  if (location.startsWith('/studio')) _lastIndex = 3;
+  if (location.startsWith('/admin')) _lastIndex = 4;
 }

@@ -30,6 +30,45 @@ Kein Zugriff auf den Zielserver, Cloudflare, Android-SDK oder Xcode.
 - Range-Anfragen (Teilbereich, Suffix, 416), X-Accel-Pfad.
 - Live-Suche: ab 1 Buchstaben, über Künstlernamen und Features, mehrere Wörter, Pagination, leere Ergebnisse.
 
+## Update: Webversion, Account-Künstler, Mediathek-Reihenfolge, Rollen, teilbare Links
+
+Automatisiert geprüft:
+
+- **Backend (Integrationstests, echtes PostgreSQL):** ein Künstler pro Konto inkl. drei paralleler Anlageversuche
+  (genau einer gewinnt); Katalogname wird nicht übernommen; Folgen ≠ Eigentum; Admin-Zuordnung verweigert zweiten
+  Künstler; normale Nutzer kommen nicht an Admin-Uploads. Gebundener Upload: fremder Albumkünstler, fremder
+  Hauptkünstler, fremder Upload und fremde Veröffentlichung abgelehnt; korrekter Upload landet im eigenen Ordner;
+  Mitwirkende erlaubt. Eigenen Künstler löschen (Datei → Papierkorb, Mitwirkende bleiben) und neu anlegen; Scan holt
+  nichts zurück. Dev-/eigener Künstler über `/library/pinned`. Kontolöschung behält den Künstler. Playlist privat →
+  404 für andere, öffentlich → lesbar, aber nicht änderbar, zurück auf privat → sofort wieder 404, gelöscht → 404,
+  Altbestand privat. Rolle USER → ADMIN → USER wirkt sofort mit bestehender Sitzung. Domain-Zuordnungsdateien als JSON.
+- **App (Flutter-Tests):** Mediathek-Reihenfolge Dev → eigener Künstler → Lieblingssongs → Downloads → Rest, ohne
+  Doppelte (auch wenn ein Künstler mehreren Kategorien entspricht), alle drei Filter; Linkerkennung; Weiterleitungen für
+  Links: Kaltstart (Startbildschirm → Anmeldung → Inhalt), angemeldeter Kaltstart, laufende App, Ersteinrichtung,
+  manipuliertes Ziel wird ignoriert; Playlist-Besitz/Sichtbarkeit aus der API.
+- **Webversion (Playwright gegen Backend + Vite, 1440×900, iPhone 13, 820×1180):** geteilter Song-Link ohne Anmeldung →
+  Login → direkt der Song → Wiedergabe läuft; Album speichern; Suche aus der URL; fremde öffentliche Playlist ohne
+  Bearbeiten, private → „nicht gefunden“; Künstler erstellen; Upload komplett über die Oberfläche (eigener Künstler fest,
+  nicht entfernbar, Ablage im eigenen Ordner, danach im Künstlerbereich und auf der Albumseite); Mediathek-Reihenfolge
+  und Filter inkl. Abwählen; Neuladen von Unterseiten; unbekannter Inhalt → Hinweis; keine horizontale Scrollleiste;
+  Verwaltung unter `/admin/` weiter erreichbar; keine JavaScript-Fehler.
+- **Nginx (1.24 lokal, gleiche Konfiguration):** `/`, `/track/…`, `/admin/`, `/admin/benutzer`, `/admin/konto/…`,
+  `/assets/…`, beide `/.well-known`-Dateien (JSON), `/api/v1/health`. Syntaxprüfung ok (Debian 12 hat nginx 1.22 –
+  verwendet werden nur dort vorhandene Direktiven).
+
+### Offen (Geräte und externe Dienste)
+
+- **Universal Links (iPhone):** App mit neuem Profil (Associated Domains) installieren; Link aus Nachrichten/Notizen
+  antippen → App öffnet Song/Album/Playlist (Kaltstart und laufende App); App löschen → derselbe Link öffnet Safari mit
+  der Webversion; abgemeldet → Login → Inhalt; private fremde Playlist → „nicht gefunden“; gelöschter Inhalt → Fehlerseite.
+- **App Links (Android):** nach Eintragen von `ANDROID_CERT_SHA256` `adb shell pm get-app-links me.thedemonlord333.demonify`
+  muss `verified` zeigen; dann dieselben Fälle wie bei iOS.
+- **Teilen-Dialog** auf iOS/Android (share_plus) und im mobilen Browser (`navigator.share`).
+- **Künstlerbereich in der App** mit echtem Upload vom Gerät (Dateiauswahl) – der Ablauf ist derselbe wie in der
+  Verwaltung, die Serverseite ist getestet.
+- Android-/iOS-Builds wurden in dieser Umgebung nicht erzeugt (kein Android-SDK/Xcode). Neu ist das Plugin `share_plus`
+  → unter iOS einmal `flutter build ios --config-only` (aktualisiert Pods).
+
 ## Update: Katalogabgleich, Bibliothek, Konten/E-Mail, Autoplay, Sperrbildschirm-Cover
 
 Automatisiert geprüft (Backend-Integrationstests gegen echtes PostgreSQL, Flutter-Unit-/Widget-Tests):

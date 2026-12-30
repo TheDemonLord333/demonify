@@ -239,6 +239,7 @@ class PlaylistSummary {
     required this.trackCount,
     this.coverImageIds = const [],
     this.updatedAt,
+    this.isPublic = false,
   });
   final String id;
   final String name;
@@ -246,6 +247,9 @@ class PlaylistSummary {
   final int trackCount;
   final List<String> coverImageIds;
   final DateTime? updatedAt;
+
+  /// Öffentlich = für angemeldete Demonify-Nutzer über den Link lesbar; Standard privat
+  final bool isPublic;
   factory PlaylistSummary.fromJson(Map<String, dynamic> j) => PlaylistSummary(
         id: j['id'] as String,
         name: j['name'] as String,
@@ -253,6 +257,7 @@ class PlaylistSummary {
         trackCount: (j['trackCount'] as num?)?.toInt() ?? 0,
         coverImageIds: ((j['coverImageIds'] as List?) ?? const []).cast<String>(),
         updatedAt: j['updatedAt'] == null ? null : DateTime.tryParse(j['updatedAt'] as String),
+        isPublic: j['visibility'] == 'PUBLIC',
       );
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -261,6 +266,7 @@ class PlaylistSummary {
         'trackCount': trackCount,
         'coverImageIds': coverImageIds,
         'updatedAt': updatedAt?.toIso8601String(),
+        'visibility': isPublic ? 'PUBLIC' : 'PRIVATE',
       };
 }
 
@@ -277,15 +283,24 @@ class PlaylistEntry {
 }
 
 class PlaylistDetail {
-  const PlaylistDetail({required this.playlist, required this.entries, required this.durationMs});
+  const PlaylistDetail({required this.playlist, required this.entries, required this.durationMs, this.isOwner = true, this.ownerName});
   final PlaylistSummary playlist;
   final List<PlaylistEntry> entries;
   final int durationMs;
-  factory PlaylistDetail.fromJson(Map<String, dynamic> j) => PlaylistDetail(
-        playlist: PlaylistSummary.fromJson(j['playlist'] as Map<String, dynamic>),
-        entries: (j['entries'] as List).map((e) => PlaylistEntry.fromJson(e as Map<String, dynamic>)).toList(),
-        durationMs: ((j['playlist'] as Map<String, dynamic>)['durationMs'] as num?)?.toInt() ?? 0,
-      );
+
+  /// Nur der Besitzer darf ändern; andere sehen öffentliche Playlists schreibgeschützt
+  final bool isOwner;
+  final String? ownerName;
+  factory PlaylistDetail.fromJson(Map<String, dynamic> j) {
+    final p = j['playlist'] as Map<String, dynamic>;
+    return PlaylistDetail(
+      playlist: PlaylistSummary.fromJson(p),
+      entries: (j['entries'] as List).map((e) => PlaylistEntry.fromJson(e as Map<String, dynamic>)).toList(),
+      durationMs: (p['durationMs'] as num?)?.toInt() ?? 0,
+      isOwner: p['isOwner'] as bool? ?? true,
+      ownerName: (p['owner'] as Map?)?['name'] as String?,
+    );
+  }
 }
 
 class PageResult<T> {

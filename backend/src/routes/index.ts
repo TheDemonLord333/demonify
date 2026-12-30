@@ -9,6 +9,7 @@ import playlistRoutes from './playlists.js';
 import streamRoutes from './stream.js';
 import imageRoutes from './images.js';
 import adminRoutes from './admin/index.js';
+import studioRoutes from './studio.js';
 
 export async function registerRoutes(app: FastifyInstance) {
   await app.register(healthRoutes);
@@ -20,5 +21,6 @@ export async function registerRoutes(app: FastifyInstance) {
   await app.register(playlistRoutes, { prefix: '/playlists' });
   await app.register(streamRoutes);
   await app.register(imageRoutes, { prefix: '/images' });
+  await app.register(studioRoutes, { prefix: '/studio' });
   await app.register(adminRoutes, { prefix: '/admin' });
 }

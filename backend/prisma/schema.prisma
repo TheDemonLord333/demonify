@@ -56,6 +56,8 @@ model User {
   invitesUsed     Invite[]         @relation("InviteUser")
   uploads         Upload[]
   emailTokens     EmailToken[]
+  /// Eigener Account-Künstler (höchstens einer – Artist.ownerUserId ist UNIQUE)
+  ownArtist       Artist?          @relation("ArtistOwner")
 }
 
 enum EmailTokenKind {
@@ -203,6 +205,12 @@ model Artist {
   /// Profilbild manuell gesetzt/entfernt → Scan überschreibt nicht
   imageLocked   Boolean  @default(false)
   origin        ArtistOrigin @default(MANUAL)
+  /// Eigentümer (Account-Künstler). UNIQUE: ein Konto besitzt höchstens einen Künstler, ein Künstler höchstens einen Eigentümer.
+  /// Unabhängig davon, wer dem Künstler folgt. Wird das Konto gelöscht, bleibt der Künstler im Katalog (ohne Eigentümer).
+  ownerUserId   String?  @unique @db.Uuid
+  owner         User?    @relation("ArtistOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  /// Dev-Künstler: von Admins gekennzeichnet, erscheint bei allen Nutzern ganz oben in der Mediathek
+  isDevArtist   Boolean  @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -307,10 +315,18 @@ model TranscodedFile {
 
 // ───────────────────────────── Benutzerbibliothek
 
+enum PlaylistVisibility {
+  /// Nur der Besitzer (Standard, auch für alle bestehenden Playlists)
+  PRIVATE
+  /// Alle angemeldeten Demonify-Nutzer mit dem Link
+  PUBLIC
+}
+
 model Playlist {
   id          String   @id @default(uuid()) @db.Uuid
   ownerId     String   @db.Uuid
   owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  visibility  PlaylistVisibility @default(PRIVATE)
   name        String
   description String?
   searchText  String

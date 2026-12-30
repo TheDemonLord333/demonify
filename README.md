@@ -6,13 +6,13 @@ Private Musikplattform für Familie und Freunde – Spotify-nahe Bedienung, eige
 |---|---|---|
 | App (Android, iOS; Windows vorbereitet) | [`demonify/`](demonify/) | Flutter 3.47 · Dart 3.13 · Riverpod 3 · go_router · media_kit (libmpv/FFmpeg) · audio_service · audio_session |
 | API-Server | [`backend/`](backend/) | Node.js 24 LTS · TypeScript · Fastify 5 · Prisma 7 · PostgreSQL · FFmpeg/ffprobe · sharp |
-| Verwaltungswebseite | [`admin-web/`](admin-web/) | React 19 · TypeScript · Vite 8 (Basis `/admin/`) |
+| Webversion + Verwaltung | [`web/`](web/) | React 19 · TypeScript · Vite 8 (Musik-Web unter `/`, Verwaltung unter `/admin/`) |
 | Deployment | [`deploy/`](deploy/) | Nginx · systemd · Let's Encrypt · Skripte |
 | Dokumentation | [`docs/`](docs/) | |
 
 Öffentliche Adressen:
 
-- `https://demonify.thedemonlord333.me/` – Startseite (reserviert für die spätere Musik-Webversion)
+- `https://demonify.thedemonlord333.me/` – Webversion für alle Nutzer (teilbare Links: `/track/{id}`, `/album/{id}`, `/playlist/{id}`, `/artist/{id}`)
 - `https://demonify.thedemonlord333.me/admin/` – Verwaltung
 - `https://demonify.thedemonlord333.me/api/v1/` – API (OpenAPI: `/api/v1/docs`, JSON: `/api/v1/openapi.json`)
 
@@ -28,6 +28,7 @@ Private Musikplattform für Familie und Freunde – Spotify-nahe Bedienung, eige
 - [Cloudflare, DNS und HTTPS](docs/cloudflare.md)
 - [Entwicklung unter Windows und macOS](docs/entwicklung.md)
 - [Android- und iOS-Builds](docs/android-ios-build.md)
+- [Teilbare Links, Universal Links und App Links](docs/links-und-apps.md)
 - [Backup und Wiederherstellung](docs/backup-wiederherstellung.md)
 - [Updates](docs/updates.md)
 - [Architektur, Ablage, Audio & Equalizer](docs/architektur.md)
@@ -42,7 +43,7 @@ npm ci && npx prisma migrate deploy && npm run dev
 ```
 
 ```bash
-cd admin-web && npm ci && npm run dev   # http://localhost:5173/admin/
+cd web && npm ci && npm run dev   # http://localhost:5173/ (Web) und /admin/ (Verwaltung)
 ```
 
 ```bash

@@ -25,7 +25,8 @@ sudo ln -sfn /srv/nodeapps/demonify/releases/<VORHERIGES> /srv/nodeapps/demonify
 
 Vor größeren Updates ein Backup ziehen (siehe [backup-wiederherstellung.md](backup-wiederherstellung.md)).
 
-Wurde die Nginx- oder systemd-Datei im Repository geändert, diese bewusst übernehmen:
+Wurde die Nginx- oder systemd-Datei im Repository geändert, diese bewusst übernehmen (beim Update auf die
+Webversion **nötig**: neue Pfade `web/dist`, `/.well-known`, Studio-Uploads):
 
 ```bash
 sudo install -m 0644 deploy/nginx/demonify.conf /etc/nginx/sites-available/demonify.conf && sudo nginx -t && sudo systemctl reload nginx

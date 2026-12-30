@@ -107,6 +107,8 @@ final libraryEntriesProvider = FutureProvider.autoDispose<List<LibraryEntry>>((r
   ];
 });
 
+final libraryPinnedProvider = FutureProvider.autoDispose<LibraryPinned>((ref) async => LibraryPinned.fromJson(await requireApi(ref).get('library/pinned')));
+
 final favoriteTracksProvider = FutureProvider.autoDispose<List<Track>>((ref) async {
   final api = requireApi(ref);
   // bei Änderungen der Favoriten neu laden
@@ -184,6 +186,13 @@ class PlaylistActions {
     await _api.patch('playlists/$id', {'name': name});
     _ref.invalidate(playlistsProvider);
     _ref.invalidate(playlistDetailProvider(id));
+  }
+
+  /// Sichtbarkeit: öffentlich (per Link für angemeldete Nutzer) oder privat. Wirkt sofort, auch für geteilte Links.
+  Future<void> setPublic(String id, bool public) async {
+    await _api.patch('playlists/$id', {'visibility': public ? 'PUBLIC' : 'PRIVATE'});
+    _ref.invalidate(playlistDetailProvider(id));
+    _ref.invalidate(playlistsProvider);
   }
 
   Future<void> delete(String id) async {

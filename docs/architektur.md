@@ -1,14 +1,52 @@
 # Architektur
 
 ```
-App (Flutter)  ─┐                       ┌─ /admin/      Verwaltung (statisch, React)
-Verwaltung (Web)├─ HTTPS ─ Nginx ───────┼─ /api/        → Fastify 127.0.0.1:1340 ─ PostgreSQL (lokal)
-spätere Web-App ┘                       ├─ /            Startseite (reserviert für Musik-Web)
-                                        └─ /_protected/ internal → /srv/music, Cache (nur per X-Accel-Redirect)
+App (Flutter)  ─┐                       ┌─ /              Webversion (React, web/dist/index.html)
+Webversion      ├─ HTTPS ─ Nginx ───────┼─ /admin/        Verwaltung (React, web/dist/admin/index.html)
+Verwaltung (Web)┘                       ├─ /api/          → Fastify 127.0.0.1:1340 ─ PostgreSQL (lokal)
+                                        ├─ /.well-known/apple-app-site-association, assetlinks.json → Backend
+                                        └─ /_protected/   internal → /srv/music, Cache (nur per X-Accel-Redirect)
 ```
 
-Die App greift ausschließlich über `/api/v1` zu – nie direkt auf Datenbank oder Dateisystem.
-Authentifizierung, Datenmodelle und APIs sind so gebaut, dass die spätere Musik-Webversion (Cookie-Login wie die Verwaltung) sie direkt nutzen kann.
+App und Web greifen ausschließlich über `/api/v1` zu – nie direkt auf Datenbank oder Dateisystem. Konten, Rollen,
+Favoriten, Playlists, Künstler und Veröffentlichungen liegen nur auf dem Server; Änderungen sind deshalb sofort in
+App und Web sichtbar (die App lädt beim Öffnen der Seite bzw. beim Zurückkehren neu).
+
+## Webversion (`web/src/player`)
+
+Ein Vite-Projekt, zwei Einstiege: `index.html` (Musik-Web, alle Nutzer) und `admin/index.html` (Verwaltung, bisherige
+Funktionen unverändert unter `/admin/…`, inkl. Einladungs- und Kontoseiten). Gemeinsam: API-Client, Cookie-Login mit
+CSRF, Ersteinrichtung/E-Mail-Hinweis, Upload-Ablauf.
+
+Funktionen wie in der App: Anmeldung (Anmeldename oder E-Mail), Start, Live-Suche (Begriff in der URL), Mediathek
+(gleiche Reihenfolge und Filter, Filter in der URL), Künstler, Alben/EPs/Singles, Songs, Playlists (anlegen, umbenennen,
+löschen, Songs hinzufügen/entfernen, öffentlich/privat), Lieblingssongs, Warteschlange, Player (Shuffle, Wiederholung,
+Autoplay ähnlicher Titel, Lautstärke, Media Session für Medientasten/Sperrbildschirm), Künstlerbereich mit Upload,
+Einstellungen (Anzeigename, E-Mail, Passwort, Streaming-Qualität), Teilen. Browser-Zurück, Neuladen und direkte URLs
+funktionieren (Nginx liefert für unbekannte Pfade `index.html`).
+
+| Unterschied zur App | Grund |
+|---|---|
+| Keine Offline-Downloads | Browser-Speicher wäre groß, nicht dauerhaft garantiert und pro Gerät/Browser getrennt; die Downloads der App bleiben der Weg für offline. |
+| Kein Equalizer | Die App nutzt den FFmpeg-Filter von libmpv; im Browser wäre Web Audio nötig (nicht umgesetzt). |
+| Warteschlange pro Browser | wird lokal gespeichert (wie in der App pro Gerät). |
+| Autoplay der ersten Wiedergabe | Browser blockieren Ton ohne Interaktion; nach einem Neuladen startet die Wiedergabe erst nach einem Klick. |
+| Sperrbildschirm | über die Media Session API (Chrome/Edge/Safari; je nach Browser unterschiedlich vollständig). |
+
+## Account-Künstler und Künstlerbereich
+
+- `Artist.ownerUserId` (UNIQUE, Fremdschlüssel, `ON DELETE SET NULL`): ein Konto besitzt höchstens einen Künstler.
+  Parallele Anlageversuche scheitern am Index (409). Folgen ist unabhängig davon.
+- Anlegen nur mit neuem Namen; vorhandene Katalogkünstler werden nie automatisch einem Konto zugeordnet. Admins können
+  in der Verwaltung (Künstler → Spalte „Konto“) gezielt zuordnen.
+- Upload im Künstlerbereich (`/api/v1/studio/…`): gleicher Ablauf wie in der Verwaltung, aber nur mit eigenen Uploads,
+  Albumkünstler = eigener Künstler, erster Hauptkünstler jedes Tracks = eigener Künstler; weitere Mitwirkende nur aus
+  dem Katalog. Erweitern nur eigener Veröffentlichungen. Admins behalten `/api/v1/admin/…` katalogweit.
+- Löschen des eigenen Künstlers bzw. einer eigenen Veröffentlichung nutzt die vorhandene Löschlogik (Dateien → Papierkorb,
+  Kollaborationen bleiben). Danach kann ein neuer Künstler angelegt werden. Wird das Konto gelöscht, bleibt der Künstler im Katalog ohne Eigentümer.
+- Rollen: Admins machen Nutzer in Verwaltung (Web/App) zu Admins. Die Rolle wird bei jeder Anfrage aus der Datenbank
+  gelesen – eine Änderung wirkt sofort, auch für bestehende Sitzungen; App und Web passen die Navigation beim
+  nächsten Laden bzw. beim Zurückkehren in die App an.
 
 ## Backend (`backend/src`)
 
@@ -129,8 +167,11 @@ Siehe [konten-email.md](konten-email.md).
 
 ## Bibliothek (App)
 
-Öffnet ohne Filter: Lieblingssongs, Downloads, eigene Playlists, gespeicherte Veröffentlichungen und gefolgte Künstler
-gemeinsam (sortierbar nach „Zuletzt“ oder Name). Die Chips „Playlists“, „Alben“, „Künstler“ filtern dieselbe Liste;
+Öffnet ohne Filter, Reihenfolge: 1. Dev-Künstler (von Admins gekennzeichnet, `Artist.isDevArtist`, bei allen Nutzern),
+2. eigener Account-Künstler, 3. Lieblingssongs, 4. Downloads (nur App), 5. alle weiteren Einträge (eigene Playlists,
+gespeicherte Veröffentlichungen, gefolgte Künstler; sortierbar nach „Zuletzt“ oder Name). Jeder Künstler erscheint nur
+einmal, in der höchsten zutreffenden Kategorie. Filter: „Künstler“ zeigt 1., 2. und gefolgte Künstler, „Playlists“
+zeigt 3., 4. und Playlists, „Alben“ gespeicherte Veröffentlichungen. Die Chips „Playlists“, „Alben“, „Künstler“ filtern dieselbe Liste;
 erneutes Antippen oder × hebt den Filter auf. Der gesamte Katalog (alle Künstler/Veröffentlichungen) liegt hinter dem
 Symbol oben rechts.
 
@@ -148,6 +189,10 @@ lösen nichts aus. Startet der Nutzer während der Suche etwas anderes, wird das
 Offline-Kopie eines Downloads) werden sofort gemeldet; sonst wird authentifiziert geladen. Fehlversuche werden
 wiederholt (bis zu 4-mal, alle 8 s). Ein verspätet geladenes Bild wird nur übernommen, wenn noch derselbe Titel läuft.
 Spätere Aktualisierungen des Titels behalten das Bild.
+
+## Teilbare Links, Playlist-Sichtbarkeit, Universal/App Links
+
+Siehe [links-und-apps.md](links-und-apps.md).
 
 ## Konten löschen
 

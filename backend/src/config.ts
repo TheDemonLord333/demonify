@@ -11,15 +11,17 @@ const bool = z
   .enum(['true', 'false', '1', '0', 'yes', 'no'])
   .transform((v) => v === 'true' || v === '1' || v === 'yes');
 
-const csv = z
-  .string()
-  .default('')
-  .transform((v) =>
-    v
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
-  );
+const csvWithDefault = (def: string) =>
+  z
+    .string()
+    .default(def)
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    );
+const csv = csvWithDefault('');
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('production'),
@@ -91,6 +93,16 @@ const schema = z.object({
   /** Gültigkeit von Links zur E-Mail-Bestätigung */
   EMAIL_VERIFY_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
 
+  /**
+   * Universal Links (iOS) / App Links (Android): Inhalte der Domain-Zuordnungsdateien
+   * /.well-known/apple-app-site-association und /.well-known/assetlinks.json.
+   * APPLE_APP_IDS: <Team-ID>.<Bundle-ID>, kommagetrennt.
+   * ANDROID_CERT_SHA256: SHA-256-Fingerabdrücke der Signaturzertifikate (AA:BB:…), kommagetrennt.
+   */
+  APPLE_APP_IDS: csvWithDefault('LWL7HM459L.me.thedemonlord333.demonify'),
+  ANDROID_PACKAGE: z.string().default('me.thedemonlord333.demonify'),
+  ANDROID_CERT_SHA256: csv,
+
   OPENAPI_UI: bool.default(true),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   /** Optionale Beispieldaten nur im ausdrücklichen Entwicklungsmodus */
@@ -119,6 +131,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   if (c.MAIL_TRANSPORT === 'smtp' && (!c.SMTP_HOST || !c.MAIL_FROM)) {
     throw new Error('MAIL_TRANSPORT=smtp benötigt SMTP_HOST und MAIL_FROM.');
+  }
+  if (c.MAIL_TRANSPORT === 'smtp' && c.SMTP_USER && !c.SMTP_PASSWORD) {
+    throw new Error('SMTP_USER ist gesetzt, aber SMTP_PASSWORD fehlt oder ist leer (bei Brevo: der SMTP-Schlüssel).');
   }
   if ((c.MAIL_TRANSPORT === 'log' || c.MAIL_TRANSPORT === 'memory') && c.NODE_ENV === 'production') {
     throw new Error(`MAIL_TRANSPORT=${c.MAIL_TRANSPORT} ist nur für Entwicklung/Tests gedacht (Links mit Token würden im Log landen).`);
