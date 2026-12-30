@@ -65,7 +65,7 @@ export function App() {
       </div>
       <nav className={`sidebar ${navOpen ? 'open' : ''}`} aria-label="Hauptnavigation" onClick={() => setNavOpen(false)}>
         <div className="brand">
-          <img src="/admin/icon-192.png" alt="" />
+          <img src="/icon-192.png" alt="" />
           <div>
             Demonify
             <small>Verwaltung</small>

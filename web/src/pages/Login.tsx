@@ -27,7 +27,7 @@ export function LoginPage() {
   return (
     <div className="login-wrap">
       <form className="card login-card stack" onSubmit={submit}>
-        <img className="logo" src="/admin/icon-192.png" alt="Demonify" />
+        <img className="logo" src="/icon-192.png" alt="Demonify" />
         <h1 style={{ textAlign: 'center', marginBottom: 4 }}>Demonify</h1>
         <p className="muted" style={{ textAlign: 'center' }}>Verwaltung – bitte anmelden</p>
         <label className="field">

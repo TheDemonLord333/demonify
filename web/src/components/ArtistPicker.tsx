@@ -18,12 +18,16 @@ export function ArtistPicker({
   placeholder = 'Künstler suchen …',
   autoFocus,
   excludeIds = [],
+  scope = 'admin',
 }: {
   onSelect: (a: Artist) => void;
   placeholder?: string;
   autoFocus?: boolean;
   excludeIds?: string[];
+  /** studio: nur vorhandene Künstler (Mitwirkende), kein Anlegen */
+  scope?: 'admin' | 'studio';
 }) {
+  const canCreate = scope === 'admin';
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Artist[]>([]);
@@ -43,7 +47,7 @@ export function ArtistPicker({
     }
     const id = ++reqId.current;
     const ctrl = new AbortController();
-    api<SuggestResponse>(`/admin/artists/suggest?q=${encodeURIComponent(term)}&limit=8`, { signal: ctrl.signal })
+    api<SuggestResponse>(`/${scope}/artists/suggest?q=${encodeURIComponent(term)}&limit=8`, { signal: ctrl.signal })
       .then((r) => {
         if (id !== reqId.current) return; // veraltete Antwort ignorieren
         setItems(r.items.filter((a) => !excludeIds.includes(a.id)));
@@ -82,7 +86,7 @@ export function ArtistPicker({
           else if (e.key === 'Enter') {
             e.preventDefault();
             if (active < items.length) choose(items[active]!);
-            else if (q.trim()) setCreating(q.trim());
+            else if (q.trim() && canCreate) setCreating(q.trim());
           } else if (e.key === 'Escape') setOpen(false);
         }}
         role="combobox"
@@ -108,15 +112,17 @@ export function ArtistPicker({
             </div>
           ))}
           {items.length === 0 && <div className="combo-item dim">Keine vorhandenen Künstler gefunden.</div>}
-          <div
-            className={`combo-item create ${active === items.length ? 'active' : ''}`}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              setCreating(q.trim());
-            }}
-          >
-            ＋ Neuen Künstler erstellen: „{q.trim()}“
-          </div>
+          {canCreate && (
+            <div
+              className={`combo-item create ${active === items.length ? 'active' : ''}`}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setCreating(q.trim());
+              }}
+            >
+              ＋ Neuen Künstler erstellen: „{q.trim()}“
+            </div>
+          )}
         </div>
       )}
       <ErrorBox error={error} />

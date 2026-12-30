@@ -16,6 +16,9 @@ export interface UploadInfo {
   error: string | null;
 }
 
+/** Verwaltung (/admin) oder Künstlerbereich (/studio, nur eigene Uploads) */
+export type UploadBase = '/admin' | '/studio';
+
 export interface UploadProgress {
   sent: number;
   total: number;
@@ -27,11 +30,11 @@ function csrf(): string {
   return m ? decodeURIComponent(m[1]!) : '';
 }
 
-function putChunk(id: string, offset: number, blob: Blob, signal: AbortSignal, onProgress: (loaded: number) => void): Promise<UploadInfo> {
+function putChunk(base: string, id: string, offset: number, blob: Blob, signal: AbortSignal, onProgress: (loaded: number) => void): Promise<UploadInfo> {
   // XMLHttpRequest liefert Fortschritt innerhalb eines Abschnitts
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('PUT', `${API_BASE}/admin/uploads/${id}/content`);
+    xhr.open('PUT', `${API_BASE}${base}/uploads/${id}/content`);
     xhr.withCredentials = true;
     xhr.setRequestHeader('content-type', 'application/octet-stream');
     xhr.setRequestHeader('upload-offset', String(offset));
@@ -57,15 +60,16 @@ function putChunk(id: string, offset: number, blob: Blob, signal: AbortSignal, o
 export async function uploadFile(
   file: File,
   kind: 'AUDIO' | 'IMAGE',
-  opts: { signal: AbortSignal; onProgress: (p: UploadProgress) => void; existingId?: string },
+  opts: { signal: AbortSignal; onProgress: (p: UploadProgress) => void; existingId?: string; base?: UploadBase },
 ): Promise<UploadInfo> {
+  const base = opts.base ?? '/admin';
   let upload: UploadInfo;
   let chunkSize: number;
   if (opts.existingId) {
-    upload = (await api<{ upload: UploadInfo }>(`/admin/uploads/${opts.existingId}`)).upload;
-    chunkSize = (await api<{ chunkSize: number }>('/admin/uploads/config')).chunkSize;
+    upload = (await api<{ upload: UploadInfo }>(`${base}/uploads/${opts.existingId}`)).upload;
+    chunkSize = (await api<{ chunkSize: number }>(`${base}/uploads/config`)).chunkSize;
   } else {
-    const created = await api<{ upload: UploadInfo; chunkSize: number }>('/admin/uploads', {
+    const created = await api<{ upload: UploadInfo; chunkSize: number }>(`${base}/uploads`, {
       method: 'POST',
       body: { kind, filename: file.name, size: file.size },
       signal: opts.signal,
@@ -78,7 +82,7 @@ export async function uploadFile(
   while (offset < file.size) {
     const end = Math.min(offset + chunkSize, file.size);
     try {
-      upload = await putChunk(upload.id, offset, file.slice(offset, end), opts.signal, (loaded) =>
+      upload = await putChunk(base, upload.id, offset, file.slice(offset, end), opts.signal, (loaded) =>
         opts.onProgress({ sent: offset + loaded, total: file.size, phase: 'upload' }),
       );
       offset = upload.receivedSize;
@@ -92,18 +96,18 @@ export async function uploadFile(
       if (e instanceof ApiError && (e.status === 0 || e.status >= 500) && retries < 5) {
         retries++;
         await new Promise((r) => setTimeout(r, 1000 * 2 ** retries));
-        offset = (await api<{ upload: UploadInfo }>(`/admin/uploads/${upload.id}`)).upload.receivedSize;
+        offset = (await api<{ upload: UploadInfo }>(`${base}/uploads/${upload.id}`)).upload.receivedSize;
         continue;
       }
       throw e;
     }
   }
   opts.onProgress({ sent: file.size, total: file.size, phase: 'validate' });
-  const done = await api<{ upload: UploadInfo }>(`/admin/uploads/${upload.id}/complete`, { method: 'POST', signal: opts.signal });
+  const done = await api<{ upload: UploadInfo }>(`${base}/uploads/${upload.id}/complete`, { method: 'POST', signal: opts.signal });
   opts.onProgress({ sent: file.size, total: file.size, phase: done.upload.status === 'VALIDATED' ? 'done' : 'error' });
   return done.upload;
 }
 
-export async function abortUpload(id: string) {
-  await api(`/admin/uploads/${id}`, { method: 'DELETE' }).catch(() => undefined);
+export async function abortUpload(id: string, base: UploadBase = '/admin') {
+  await api(`${base}/uploads/${id}`, { method: 'DELETE' }).catch(() => undefined);
 }

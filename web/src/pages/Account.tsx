@@ -22,7 +22,7 @@ function PublicCard({ title, children }: { title: string; children: ReactNode })
   return (
     <div className="login-wrap">
       <div className="card login-card stack">
-        <img className="logo" src="/admin/icon-192.png" alt="Demonify" />
+        <img className="logo" src="/icon-192.png" alt="Demonify" />
         <h1 style={{ textAlign: 'center' }}>{title}</h1>
         {children}
       </div>
@@ -242,7 +242,7 @@ export function SetupPage() {
   return (
     <div className="login-wrap">
       <form className="card login-card stack" onSubmit={submit}>
-        <img className="logo" src="/admin/icon-192.png" alt="Demonify" />
+        <img className="logo" src="/icon-192.png" alt="Demonify" />
         <h1 style={{ textAlign: 'center' }}>Ersteinrichtung</h1>
         <p className="muted">Dein Konto wurde mit einem Startpasswort angelegt. Lege deinen Anzeigenamen und ein eigenes Passwort fest.</p>
         <label className="field">

@@ -52,7 +52,7 @@ export function InvitePage() {
   return (
     <div className="login-wrap">
       <form className="card login-card stack" onSubmit={submit}>
-        <img className="logo" src="/admin/icon-192.png" alt="Demonify" />
+        <img className="logo" src="/icon-192.png" alt="Demonify" />
         <h1 style={{ textAlign: 'center' }}>Einladung zu Demonify</h1>
         {valid === null && <p className="muted">Prüfe Einladung …</p>}
         {valid === false && <div className="alert error">Diese Einladung ist ungültig, abgelaufen oder wurde bereits verwendet.</div>}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api, errorMessage, RELEASE_TYPE_LABEL, type Artist, type Page, type Release } from '../lib/api';
-import { abortUpload, uploadFile, type UploadInfo } from '../lib/upload';
+import { abortUpload, uploadFile, type UploadBase, type UploadInfo } from '../lib/upload';
 import { formatBytes, formatDuration, uuid } from '../lib/format';
 import { ArtistPicker } from '../components/ArtistPicker';
 import { Cover, ErrorBox, Progress } from '../components/ui';
@@ -33,12 +33,13 @@ interface TrackDraft {
 
 const STEPS = ['Künstler', 'Typ', 'Veröffentlichung', 'Metadaten & Cover', 'Audiodateien', 'Prüfen', 'Bestätigen'];
 
-function startUpload(file: File, kind: 'AUDIO' | 'IMAGE', update: (f: Partial<FileUpload>) => void, existingId?: string): FileUpload {
+function startUpload(base: UploadBase, file: File, kind: 'AUDIO' | 'IMAGE', update: (f: Partial<FileUpload>) => void, existingId?: string): FileUpload {
   const ctrl = new AbortController();
   const fu: FileUpload = { file, uploadId: existingId ?? null, progress: 0, status: 'uploading', error: null, ctrl, probe: null };
   uploadFile(file, kind, {
     signal: ctrl.signal,
     existingId,
+    base,
     onProgress: (p) => update({ progress: p.sent / p.total, status: p.phase === 'validate' ? 'validating' : 'uploading' }),
   })
     .then((u) => update({ uploadId: u.id, status: u.status === 'VALIDATED' ? 'ready' : 'error', error: u.error, probe: u.probe, progress: 1 }))
@@ -49,9 +50,15 @@ function startUpload(file: File, kind: 'AUDIO' | 'IMAGE', update: (f: Partial<Fi
   return fu;
 }
 
-export function UploadPage() {
-  const [step, setStep] = useState(0);
-  const [artist, setArtist] = useState<Artist | null>(null);
+/**
+ * Upload-Ablauf. Verwaltung: beliebiger Künstler. Künstlerbereich (`studio`): fest der eigene
+ * Account-Künstler als Albumkünstler und erster Hauptkünstler jedes Tracks; Mitwirkende nur aus dem Katalog.
+ * Der Server prüft die Zuordnung zusätzlich.
+ */
+export function UploadPage({ studio }: { studio?: { artist: Artist; releaseLink: (releaseId: string) => string } } = {}) {
+  const base: UploadBase = studio ? '/studio' : '/admin';
+  const [step, setStep] = useState(studio ? 1 : 0);
+  const [artist, setArtist] = useState<Artist | null>(studio?.artist ?? null);
   const [type, setType] = useState<RType>('ALBUM');
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   const [existing, setExisting] = useState<Release | null>(null);
@@ -69,10 +76,10 @@ export function UploadPage() {
 
   useEffect(() => {
     if (!artist) return;
-    api<Page<Release>>(`/admin/releases?artistId=${artist.id}&type=${type}&limit=100`)
+    api<Page<Release>>(studio ? `/studio/releases?type=${type}&limit=100` : `/admin/releases?artistId=${artist.id}&type=${type}&limit=100`)
       .then((r) => setReleases(r.items))
       .catch(() => setReleases([]));
-  }, [artist, type]);
+  }, [artist, type, studio]);
 
   const updateTrack = (key: string, patch: Partial<TrackDraft>) => setTracks((ts) => ts.map((t) => (t.key === key ? { ...t, ...patch } : t)));
   const updateAudio = (key: string) => (patch: Partial<FileUpload>) =>
@@ -100,7 +107,7 @@ export function UploadPage() {
       const key = uuid();
       return {
         key,
-        audio: startUpload(f, 'AUDIO', updateAudio(key)),
+        audio: startUpload(base, f, 'AUDIO', updateAudio(key)),
         title: stripExt(f.name),
         disc: 1,
         number: 0,
@@ -116,12 +123,12 @@ export function UploadPage() {
 
   const removeTrack = (t: TrackDraft) => {
     t.audio.ctrl.abort();
-    if (t.audio.uploadId) void abortUpload(t.audio.uploadId);
+    if (t.audio.uploadId) void abortUpload(t.audio.uploadId, base);
     setTracks((ts) => ts.filter((x) => x.key !== t.key).map((x, i) => ({ ...x, number: i + 1 })));
   };
 
   const retryTrack = (t: TrackDraft) => {
-    updateTrack(t.key, { audio: startUpload(t.audio.file, 'AUDIO', updateAudio(t.key), t.audio.uploadId ?? undefined) });
+    updateTrack(t.key, { audio: startUpload(base, t.audio.file, 'AUDIO', updateAudio(t.key), t.audio.uploadId ?? undefined) });
   };
 
   const move = (idx: number, dir: -1 | 1) =>
@@ -141,7 +148,7 @@ export function UploadPage() {
       return;
     }
     setCoverPreview(URL.createObjectURL(f));
-    setCover(startUpload(f, 'IMAGE', (p) => setCover((c) => (c ? { ...c, ...p } : c))));
+    setCover(startUpload(base, f, 'IMAGE', (p) => setCover((c) => (c ? { ...c, ...p } : c))));
   };
 
   const chooseTrackCover = (t: TrackDraft, f: File | null) => {
@@ -149,7 +156,7 @@ export function UploadPage() {
     if (!f) return updateTrack(t.key, { cover: null, coverPreview: null });
     updateTrack(t.key, {
       coverPreview: URL.createObjectURL(f),
-      cover: startUpload(f, 'IMAGE', (p) => setTracks((ts) => ts.map((x) => (x.key === t.key && x.cover ? { ...x, cover: { ...x.cover, ...p } } : x)))),
+      cover: startUpload(base, f, 'IMAGE', (p) => setTracks((ts) => ts.map((x) => (x.key === t.key && x.cover ? { ...x, cover: { ...x.cover, ...p } } : x)))),
     });
   };
 
@@ -162,6 +169,7 @@ export function UploadPage() {
     tracks.forEach((t, i) => {
       if (!t.title.trim()) errs.push(`Track ${i + 1}: Titel fehlt.`);
       if (t.artists.length === 0) errs.push(`Track ${i + 1}: mindestens ein Künstler nötig.`);
+      if (studio && t.artists[0]?.id !== studio.artist.id) errs.push(`Track ${i + 1}: Hauptkünstler muss „${studio.artist.name}“ sein.`);
     });
     const seen = new Set<string>();
     for (const t of tracks) {
@@ -170,14 +178,14 @@ export function UploadPage() {
       seen.add(k);
     }
     return errs;
-  }, [tracks]);
+  }, [tracks, studio]);
 
   const commit = async () => {
     if (!artist) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ result: { releaseId: string; releaseFolder: string } }>('/admin/releases/commit', {
+      const r = await api<{ result: { releaseId: string; releaseFolder: string } }>(`${base}/releases/commit`, {
         method: 'POST',
         body: {
           idempotencyKey: idempotencyKey.current,
@@ -208,8 +216,8 @@ export function UploadPage() {
   };
 
   const reset = () => {
-    setStep(0);
-    setArtist(null);
+    setStep(studio ? 1 : 0);
+    setArtist(studio?.artist ?? null);
     setMode('new');
     setExisting(null);
     setTitle('');
@@ -242,7 +250,7 @@ export function UploadPage() {
           <code>{result.releaseFolder}</code>
         </p>
         <div className="row">
-          <Link className="btn primary" to={`/veroeffentlichungen/${result.releaseId}`}>
+          <Link className="btn primary" to={studio ? studio.releaseLink(result.releaseId) : `/veroeffentlichungen/${result.releaseId}`}>
             Veröffentlichung öffnen
           </Link>
           <button className="btn" onClick={reset}>
@@ -255,13 +263,13 @@ export function UploadPage() {
 
   return (
     <>
-      <h1>Musik hochladen</h1>
+      <h1>{studio ? `Musik veröffentlichen als ${studio.artist.name}` : 'Musik hochladen'}</h1>
       <div className="steps" aria-label="Fortschritt">
-        {STEPS.map((s, i) => (
+        {STEPS.map((s, i) => (studio && i === 0 ? null : (
           <span key={s} className={`step ${i === step ? 'active' : i < step ? 'done' : ''}`}>
-            {i + 1}. {s}
+            {studio ? i : i + 1}. {s}
           </span>
-        ))}
+        )))}
       </div>
 
       <div className="card stack">
@@ -442,8 +450,14 @@ export function UploadPage() {
                       <input value={t.genre} onChange={(e) => updateTrack(t.key, { genre: e.target.value })} />
                     </label>
                   </div>
-                  <ArtistChips label="Künstler" list={t.artists} onChange={(l) => updateTrack(t.key, { artists: l })} />
-                  <ArtistChips label="Features" list={t.features} onChange={(l) => updateTrack(t.key, { features: l })} />
+                  <ArtistChips
+                    label="Künstler"
+                    list={t.artists}
+                    lockedId={studio?.artist.id}
+                    scope={studio ? 'studio' : 'admin'}
+                    onChange={(l) => updateTrack(t.key, { artists: l })}
+                  />
+                  <ArtistChips label="Features" list={t.features} scope={studio ? 'studio' : 'admin'} onChange={(l) => updateTrack(t.key, { features: l })} />
                   <div className="dim">
                     {t.audio.file.name}
                     {t.audio.probe ? ` · ${formatDuration(Number((t.audio.probe as { durationMs?: number }).durationMs ?? 0))} · ${(t.audio.probe as { codec?: string }).codec ?? ''}` : ''}
@@ -484,7 +498,7 @@ export function UploadPage() {
       </div>
 
       <div className="row between" style={{ marginTop: 16 }}>
-        <button className="btn ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>
+        <button className="btn ghost" disabled={step === (studio ? 1 : 0)} onClick={() => setStep(step - 1)}>
           Zurück
         </button>
         {step < STEPS.length - 1 && (
@@ -514,7 +528,20 @@ function UploadState({ u }: { u: FileUpload }) {
   );
 }
 
-function ArtistChips({ label, list, onChange }: { label: string; list: Artist[]; onChange: (l: Artist[]) => void }) {
+function ArtistChips({
+  label,
+  list,
+  onChange,
+  lockedId,
+  scope,
+}: {
+  label: string;
+  list: Artist[];
+  onChange: (l: Artist[]) => void;
+  /** Fest zugeordneter Künstler (Künstlerbereich) – nicht entfernbar */
+  lockedId?: string;
+  scope: 'admin' | 'studio';
+}) {
   return (
     <div className="row" style={{ alignItems: 'flex-start' }}>
       <span className="dim" style={{ width: 70, paddingTop: 8 }}>
@@ -525,13 +552,15 @@ function ArtistChips({ label, list, onChange }: { label: string; list: Artist[];
           {list.map((a) => (
             <span className="chip" key={a.id}>
               {a.name}
-              <button aria-label={`${a.name} entfernen`} onClick={() => onChange(list.filter((x) => x.id !== a.id))}>
-                ✕
-              </button>
+              {a.id !== lockedId && (
+                <button aria-label={`${a.name} entfernen`} onClick={() => onChange(list.filter((x) => x.id !== a.id))}>
+                  ✕
+                </button>
+              )}
             </span>
           ))}
         </div>
-        <ArtistPicker placeholder={`${label} hinzufügen …`} excludeIds={list.map((a) => a.id)} onSelect={(a) => onChange([...list, a])} />
+        <ArtistPicker scope={scope} placeholder={`${label} hinzufügen …`} excludeIds={list.map((a) => a.id)} onSelect={(a) => onChange([...list, a])} />
       </div>
     </div>
   );
