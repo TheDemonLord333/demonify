@@ -496,5 +496,99 @@
   "libraryEmptyAlbumsHint": "Tippe auf einer Album-Seite auf „Speichern“, um es hier zu sehen.",
   "libraryEmptyArtists": "Du folgst noch keinen Künstlern",
   "libraryEmptyArtistsHint": "Tippe auf einer Künstlerseite auf „Folgen“.",
-  "artist": "Künstler"
+  "artist": "Künstler",
+  "navStudio": "Künstler",
+  "studioUpload": "Hochladen",
+  "studioUploadAs": "Veröffentlichen als {name}",
+  "@studioUploadAs": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "studioPrimaryArtistRequired": "Track {index}: Hauptkünstler muss „{name}“ sein.",
+  "@studioPrimaryArtistRequired": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "studioCreateTitle": "Künstler erstellen",
+  "studioCreateIntro": "Lege deinen eigenen Künstler an, um Songs, Singles, EPs und Alben zu veröffentlichen. Jedes Konto kann genau einen eigenen Künstler haben.",
+  "studioArtistName": "Künstlername",
+  "studioCreate": "Künstler erstellen",
+  "studioSingles": "Singles & Songs",
+  "studioStats": "{releases} Veröffentlichungen • {tracks} Songs",
+  "@studioStats": {
+    "placeholders": {
+      "releases": {
+        "type": "int"
+      },
+      "tracks": {
+        "type": "int"
+      }
+    }
+  },
+  "studioPublicPage": "Öffentliche Seite",
+  "share": "Teilen",
+  "studioRename": "Künstler umbenennen",
+  "studioDelete": "Künstler löschen",
+  "studioDeleteTitle": "„{name}“ löschen?",
+  "@studioDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "studioDeleteMessage": "{releases} Veröffentlichung(en) mit {tracks} Song(s) werden aus Demonify entfernt (die Dateien kommen in den Papierkorb des Servers). Bei {others} Veröffentlichung(en) anderer Künstler wird nur deine Mitwirkung entfernt. Danach kannst du einen neuen Künstler anlegen.",
+  "@studioDeleteMessage": {
+    "placeholders": {
+      "releases": {
+        "type": "int"
+      },
+      "tracks": {
+        "type": "int"
+      },
+      "others": {
+        "type": "int"
+      }
+    }
+  },
+  "studioNothingYet": "Noch nichts veröffentlicht.",
+  "studioDeleteReleaseTitle": "„{title}“ löschen?",
+  "@studioDeleteReleaseTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "studioDeleteReleaseMessage": "Die Songs werden aus Demonify entfernt – auch aus Playlists und Lieblingssongs anderer Nutzer.",
+  "studioFirstUploadHint": "Tippe auf „Hochladen“, um deine erste Single, EP oder dein erstes Album zu veröffentlichen.",
+  "shareCopyLink": "Link kopieren",
+  "shareLinkCopied": "Link kopiert",
+  "shareVia": "Teilen über …",
+  "playlistPublic": "Öffentlich (per Link)",
+  "playlistPublicOverline": "Öffentliche Playlist",
+  "playlistNowPublic": "Playlist ist jetzt öffentlich – angemeldete Demonify-Nutzer können sie über den Link öffnen.",
+  "playlistNowPrivate": "Playlist ist jetzt privat – geteilte Links funktionieren für andere nicht mehr.",
+  "playlistBy": "von {name}",
+  "@playlistBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryDevArtist": "Dev-Künstler",
+  "libraryOwnArtist": "Dein Künstler",
+  "song": "Song",
+  "goToAlbum": "Zum Album",
+  "trackUnavailable": "Die Audiodatei ist derzeit nicht verfügbar."
 }

@@ -33,6 +33,20 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Android App Links: geteilte Demonify-Links öffnen direkt die App (Kaltstart und laufende App).
+                 Verifiziert über https://demonify.thedemonlord333.me/.well-known/assetlinks.json -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="demonify.thedemonlord333.me" />
+                <data android:pathPrefix="/track/" />
+                <data android:pathPrefix="/album/" />
+                <data android:pathPrefix="/playlist/" />
+                <data android:pathPrefix="/artist/" />
+            </intent-filter>
+            <!-- Flutter übergibt den Link-Pfad an den Router (go_router) -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
         </activity>
         <!-- System-Mediensteuerung, Sperrbildschirm, Bluetooth-/Headset-Tasten -->
         <service android:name="com.ryanheise.audioservice.AudioService"

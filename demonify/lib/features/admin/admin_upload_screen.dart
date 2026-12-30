@@ -83,15 +83,19 @@ class _TrackDraft {
 
 /// Upload-Panel: Künstler → Typ → Veröffentlichung → Metadaten & Cover → Audiodateien → Prüfen → Bestätigen.
 /// Keine Serverpfade: der Server legt die Ordnerstruktur automatisch an.
+/// Upload-Ablauf. Verwaltung: beliebiger Künstler. Mit [studioArtist] (Künstlerbereich) ist der eigene
+/// Account-Künstler fest Albumkünstler und erster Hauptkünstler; der Server prüft das zusätzlich.
 class AdminUploadScreen extends ConsumerStatefulWidget {
-  const AdminUploadScreen({super.key});
+  const AdminUploadScreen({super.key, this.studioArtist});
+  final ArtistRef? studioArtist;
   @override
   ConsumerState<AdminUploadScreen> createState() => _AdminUploadScreenState();
 }
 
 class _AdminUploadScreenState extends ConsumerState<AdminUploadScreen> {
-  int _step = 0;
-  ArtistRef? _artist;
+  late int _step = widget.studioArtist == null ? 0 : 1;
+  late ArtistRef? _artist = widget.studioArtist;
+  bool get _studio => widget.studioArtist != null;
   ReleaseType _type = ReleaseType.album;
   bool _newRelease = true;
   Release? _existing;
@@ -106,7 +110,7 @@ class _AdminUploadScreenState extends ConsumerState<AdminUploadScreen> {
   String? _error;
   Map<String, dynamic>? _result;
 
-  AdminApi get _admin => ref.read(adminApiProvider)!;
+  AdminApi get _admin => ref.read(_studio ? studioUploadApiProvider : adminApiProvider)!;
   void _changed() {
     if (mounted) setState(() {});
   }
@@ -182,6 +186,7 @@ class _AdminUploadScreenState extends ConsumerState<AdminUploadScreen> {
       final t = _tracks[i];
       if (t.title.trim().isEmpty) errs.add(s.adminTrackTitleMissing(i + 1));
       if (t.artists.isEmpty) errs.add(s.adminTrackArtistMissing(i + 1));
+      if (_studio && (t.artists.isEmpty || t.artists.first.id != widget.studioArtist!.id)) errs.add(s.studioPrimaryArtistRequired(i + 1, widget.studioArtist!.name));
       if (!seen.add('${t.disc}-${t.number}')) errs.add(s.adminTrackNumberDuplicate(t.disc, t.number));
     }
     return errs;
@@ -250,7 +255,7 @@ class _AdminUploadScreenState extends ConsumerState<AdminUploadScreen> {
             OutlinedButton(
               onPressed: () => setState(() {
                 _result = null;
-                _step = 0;
+                _step = _studio ? 1 : 0;
                 _tracks.clear();
                 _cover = null;
                 _title.clear();
@@ -273,7 +278,7 @@ class _AdminUploadScreenState extends ConsumerState<AdminUploadScreen> {
       _ => true,
     };
     return Scaffold(
-      appBar: AppBar(title: Text(s.adminUpload)),
+      appBar: AppBar(title: Text(_studio ? s.studioUploadAs(widget.studioArtist!.name) : s.adminUpload)),
       body: Column(
         children: [
           SizedBox(
@@ -298,7 +303,7 @@ class _AdminUploadScreenState extends ConsumerState<AdminUploadScreen> {
               padding: const EdgeInsets.all(DSpacing.l),
               child: Row(
                 children: [
-                  OutlinedButton(onPressed: _step == 0 ? null : () => setState(() => _step--), child: Text(s.back)),
+                  OutlinedButton(onPressed: _step == (_studio ? 1 : 0) ? null : () => setState(() => _step--), child: Text(s.back)),
                   const Spacer(),
                   if (_step < steps.length - 1)
                     FilledButton(
@@ -446,7 +451,7 @@ class _AdminUploadScreenState extends ConsumerState<AdminUploadScreen> {
               }
             }),
             children: [
-              for (var i = 0; i < _tracks.length; i++) _TrackEditor(key: _tracks[i].key, draft: _tracks[i], index: i, admin: _admin, onChanged: _changed),
+              for (var i = 0; i < _tracks.length; i++) _TrackEditor(key: _tracks[i].key, draft: _tracks[i], index: i, admin: _admin, onChanged: _changed, lockedArtistId: widget.studioArtist?.id),
             ],
           ),
           if (errs.isNotEmpty)
@@ -510,8 +515,9 @@ class _UploadStatus extends StatelessWidget {
 }
 
 class _TrackEditor extends StatefulWidget {
-  const _TrackEditor({super.key, required this.draft, required this.index, required this.admin, required this.onChanged});
+  const _TrackEditor({super.key, required this.draft, required this.index, required this.admin, required this.onChanged, this.lockedArtistId});
   final _TrackDraft draft;
+  final String? lockedArtistId;
   final int index;
   final AdminApi admin;
   final VoidCallback onChanged;
@@ -609,11 +615,11 @@ class _TrackEditorState extends State<_TrackEditor> {
           ]),
           if (d.cover != null) _UploadStatus(up: d.cover!, onRetry: () => d.cover!.run(widget.admin, widget.onChanged)),
           const SizedBox(height: DSpacing.s),
-          _ArtistChips(label: s.adminArtists, list: d.artists, onChanged: (l) {
+          _ArtistChips(label: s.adminArtists, list: d.artists, lockedId: widget.lockedArtistId, studio: widget.lockedArtistId != null, onChanged: (l) {
             d.artists = l;
             widget.onChanged();
           }),
-          _ArtistChips(label: s.adminFeatures, list: d.features, onChanged: (l) {
+          _ArtistChips(label: s.adminFeatures, list: d.features, studio: widget.lockedArtistId != null, onChanged: (l) {
             d.features = l;
             widget.onChanged();
           }),
@@ -629,16 +635,19 @@ class _TrackEditorState extends State<_TrackEditor> {
 }
 
 class _ArtistChips extends StatelessWidget {
-  const _ArtistChips({required this.label, required this.list, required this.onChanged});
+  const _ArtistChips({required this.label, required this.list, required this.onChanged, this.lockedId, this.studio = false});
   final String label;
   final List<ArtistRef> list;
   final ValueChanged<List<ArtistRef>> onChanged;
+  final String? lockedId;
+  final bool studio;
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label, style: const TextStyle(color: DColors.textMuted, fontSize: 12)),
       Wrap(spacing: 6, children: [
-        for (final a in list) InputChip(label: Text(a.name), onDeleted: () => onChanged(list.where((x) => x.id != a.id).toList())),
+        for (final a in list)
+          InputChip(label: Text(a.name), onDeleted: a.id == lockedId ? null : () => onChanged(list.where((x) => x.id != a.id).toList())),
         ActionChip(
           avatar: const Icon(Icons.add_rounded, size: 18),
           label: Text(context.s.add),
@@ -650,7 +659,7 @@ class _ArtistChips extends StatelessWidget {
               showDragHandle: true,
               builder: (c) => Padding(
                 padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.viewInsetsOf(c).bottom + 16),
-                child: SingleChildScrollView(child: ArtistPickerField(excludeIds: list.map((a) => a.id).toList(), onSelected: (a) => Navigator.pop(c, a))),
+                child: SingleChildScrollView(child: ArtistPickerField(studio: studio, excludeIds: list.map((a) => a.id).toList(), onSelected: (a) => Navigator.pop(c, a))),
               ),
             );
             if (picked != null) onChanged([...list, picked]);

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/network/api_exception.dart';
+import '../../core/share/share_links.dart';
+import '../auth/auth_controller.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/async_view.dart';
@@ -90,6 +92,14 @@ class _ReleaseBody extends ConsumerWidget {
             actions: [
               _SaveButton(releaseId: r.id, saved: detail.saved),
               ReleaseDownloadButton(detail: detail),
+              Builder(
+                builder: (bc) => IconButton(
+                  tooltip: s.share,
+                  icon: const Icon(Icons.ios_share_rounded),
+                  onPressed: () => shareContent(bc, apiBase: ref.read(apiProvider)?.apiBase ?? '', kind: ShareKind.album, id: r.id, title: r.title),
+                ),
+              ),
+
               IconButton(
                 tooltip: s.shuffle,
                 icon: const Icon(Icons.shuffle_rounded),

@@ -30,10 +30,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Widget build(BuildContext context) {
     final s = context.s;
     final entries = ref.watch(libraryEntriesProvider);
+    // Dev- und eigener Künstler (offline: leer – Inhalte bleiben über Downloads erreichbar)
+    final pinned = pinnedArtists(ref.watch(libraryPinnedProvider).value ?? const LibraryPinned());
+    final showPinnedArtists = _filter == null || _filter == LibraryFilter.artists;
     final labels = {LibraryFilter.playlists: s.playlists, LibraryFilter.albums: s.libraryAlbums, LibraryFilter.artists: s.artists};
     final showPinned = _filter == null || _filter == LibraryFilter.playlists;
     return RefreshIndicator(
-      onRefresh: () => ref.refresh(libraryEntriesProvider.future),
+      onRefresh: () async {
+        ref.invalidate(libraryPinnedProvider);
+        await ref.refresh(libraryEntriesProvider.future).then((_) {});
+      },
       child: CustomScrollView(
         slivers: [
           SliverAppBar(
@@ -89,6 +95,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: DSpacing.s)),
+          if (showPinnedArtists && pinned.isNotEmpty)
+            SliverList.builder(
+              itemCount: pinned.length,
+              itemBuilder: (c, i) => _PinnedArtistTile(artist: pinned[i].$1, kind: pinned[i].$2),
+            ),
           if (showPinned) _pinned(),
           ...entries.when(
             loading: () => [
@@ -105,8 +116,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             ],
             data: (all) {
-              final view = libraryView(all, filter: _filter, order: _order);
-              if (view.isEmpty) return [SliverToBoxAdapter(child: _empty(context))];
+              final view = libraryView(all, filter: _filter, order: _order, excludeIds: {for (final p in pinned) p.$1.id});
+              if (view.isEmpty) {
+                // Feste Einträge zählen mit: Kategorie mit Dev-/eigenem Künstler ist nicht leer
+                if (_filter == LibraryFilter.artists && pinned.isNotEmpty) return const [];
+                if (_filter == null && pinned.isNotEmpty) return const [];
+                return [SliverToBoxAdapter(child: _empty(context))];
+              }
               return [
                 SliverList.builder(
                   itemCount: view.length,
@@ -181,6 +197,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     } catch (e) {
       if (mounted) showSnack(context, errorText(e));
     }
+  }
+}
+
+class _PinnedArtistTile extends StatelessWidget {
+  const _PinnedArtistTile({required this.artist, required this.kind});
+  final ArtistRef artist;
+  final PinnedArtistKind kind;
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    return ListTile(
+      key: ValueKey('pinned-${artist.id}'),
+      leading: CoverImage(imageId: artist.imageId, size: 56, circle: true, icon: Icons.person_rounded),
+      title: Text(artist.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text(kind == PinnedArtistKind.dev ? s.libraryDevArtist : s.libraryOwnArtist),
+      trailing: Icon(kind == PinnedArtistKind.dev ? Icons.verified_rounded : Icons.mic_external_on_rounded, color: DColors.primaryHover),
+      onTap: () => context.push('/artist/${artist.id}'),
+    );
   }
 }
 

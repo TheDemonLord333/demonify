@@ -1112,4 +1112,122 @@ class SDe extends S {
 
   @override
   String get artist => 'Künstler';
+
+  @override
+  String get navStudio => 'Künstler';
+
+  @override
+  String get studioUpload => 'Hochladen';
+
+  @override
+  String studioUploadAs(String name) {
+    return 'Veröffentlichen als $name';
+  }
+
+  @override
+  String studioPrimaryArtistRequired(int index, String name) {
+    return 'Track $index: Hauptkünstler muss „$name“ sein.';
+  }
+
+  @override
+  String get studioCreateTitle => 'Künstler erstellen';
+
+  @override
+  String get studioCreateIntro =>
+      'Lege deinen eigenen Künstler an, um Songs, Singles, EPs und Alben zu veröffentlichen. Jedes Konto kann genau einen eigenen Künstler haben.';
+
+  @override
+  String get studioArtistName => 'Künstlername';
+
+  @override
+  String get studioCreate => 'Künstler erstellen';
+
+  @override
+  String get studioSingles => 'Singles & Songs';
+
+  @override
+  String studioStats(int releases, int tracks) {
+    return '$releases Veröffentlichungen • $tracks Songs';
+  }
+
+  @override
+  String get studioPublicPage => 'Öffentliche Seite';
+
+  @override
+  String get share => 'Teilen';
+
+  @override
+  String get studioRename => 'Künstler umbenennen';
+
+  @override
+  String get studioDelete => 'Künstler löschen';
+
+  @override
+  String studioDeleteTitle(String name) {
+    return '„$name“ löschen?';
+  }
+
+  @override
+  String studioDeleteMessage(int releases, int tracks, int others) {
+    return '$releases Veröffentlichung(en) mit $tracks Song(s) werden aus Demonify entfernt (die Dateien kommen in den Papierkorb des Servers). Bei $others Veröffentlichung(en) anderer Künstler wird nur deine Mitwirkung entfernt. Danach kannst du einen neuen Künstler anlegen.';
+  }
+
+  @override
+  String get studioNothingYet => 'Noch nichts veröffentlicht.';
+
+  @override
+  String studioDeleteReleaseTitle(String title) {
+    return '„$title“ löschen?';
+  }
+
+  @override
+  String get studioDeleteReleaseMessage =>
+      'Die Songs werden aus Demonify entfernt – auch aus Playlists und Lieblingssongs anderer Nutzer.';
+
+  @override
+  String get studioFirstUploadHint =>
+      'Tippe auf „Hochladen“, um deine erste Single, EP oder dein erstes Album zu veröffentlichen.';
+
+  @override
+  String get shareCopyLink => 'Link kopieren';
+
+  @override
+  String get shareLinkCopied => 'Link kopiert';
+
+  @override
+  String get shareVia => 'Teilen über …';
+
+  @override
+  String get playlistPublic => 'Öffentlich (per Link)';
+
+  @override
+  String get playlistPublicOverline => 'Öffentliche Playlist';
+
+  @override
+  String get playlistNowPublic =>
+      'Playlist ist jetzt öffentlich – angemeldete Demonify-Nutzer können sie über den Link öffnen.';
+
+  @override
+  String get playlistNowPrivate =>
+      'Playlist ist jetzt privat – geteilte Links funktionieren für andere nicht mehr.';
+
+  @override
+  String playlistBy(String name) {
+    return 'von $name';
+  }
+
+  @override
+  String get libraryDevArtist => 'Dev-Künstler';
+
+  @override
+  String get libraryOwnArtist => 'Dein Künstler';
+
+  @override
+  String get song => 'Song';
+
+  @override
+  String get goToAlbum => 'Zum Album';
+
+  @override
+  String get trackUnavailable => 'Die Audiodatei ist derzeit nicht verfügbar.';
 }

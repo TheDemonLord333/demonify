@@ -2096,6 +2096,204 @@ abstract class S {
   /// In de, this message translates to:
   /// **'Künstler'**
   String get artist;
+
+  /// No description provided for @navStudio.
+  ///
+  /// In de, this message translates to:
+  /// **'Künstler'**
+  String get navStudio;
+
+  /// No description provided for @studioUpload.
+  ///
+  /// In de, this message translates to:
+  /// **'Hochladen'**
+  String get studioUpload;
+
+  /// No description provided for @studioUploadAs.
+  ///
+  /// In de, this message translates to:
+  /// **'Veröffentlichen als {name}'**
+  String studioUploadAs(String name);
+
+  /// No description provided for @studioPrimaryArtistRequired.
+  ///
+  /// In de, this message translates to:
+  /// **'Track {index}: Hauptkünstler muss „{name}“ sein.'**
+  String studioPrimaryArtistRequired(int index, String name);
+
+  /// No description provided for @studioCreateTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Künstler erstellen'**
+  String get studioCreateTitle;
+
+  /// No description provided for @studioCreateIntro.
+  ///
+  /// In de, this message translates to:
+  /// **'Lege deinen eigenen Künstler an, um Songs, Singles, EPs und Alben zu veröffentlichen. Jedes Konto kann genau einen eigenen Künstler haben.'**
+  String get studioCreateIntro;
+
+  /// No description provided for @studioArtistName.
+  ///
+  /// In de, this message translates to:
+  /// **'Künstlername'**
+  String get studioArtistName;
+
+  /// No description provided for @studioCreate.
+  ///
+  /// In de, this message translates to:
+  /// **'Künstler erstellen'**
+  String get studioCreate;
+
+  /// No description provided for @studioSingles.
+  ///
+  /// In de, this message translates to:
+  /// **'Singles & Songs'**
+  String get studioSingles;
+
+  /// No description provided for @studioStats.
+  ///
+  /// In de, this message translates to:
+  /// **'{releases} Veröffentlichungen • {tracks} Songs'**
+  String studioStats(int releases, int tracks);
+
+  /// No description provided for @studioPublicPage.
+  ///
+  /// In de, this message translates to:
+  /// **'Öffentliche Seite'**
+  String get studioPublicPage;
+
+  /// No description provided for @share.
+  ///
+  /// In de, this message translates to:
+  /// **'Teilen'**
+  String get share;
+
+  /// No description provided for @studioRename.
+  ///
+  /// In de, this message translates to:
+  /// **'Künstler umbenennen'**
+  String get studioRename;
+
+  /// No description provided for @studioDelete.
+  ///
+  /// In de, this message translates to:
+  /// **'Künstler löschen'**
+  String get studioDelete;
+
+  /// No description provided for @studioDeleteTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'„{name}“ löschen?'**
+  String studioDeleteTitle(String name);
+
+  /// No description provided for @studioDeleteMessage.
+  ///
+  /// In de, this message translates to:
+  /// **'{releases} Veröffentlichung(en) mit {tracks} Song(s) werden aus Demonify entfernt (die Dateien kommen in den Papierkorb des Servers). Bei {others} Veröffentlichung(en) anderer Künstler wird nur deine Mitwirkung entfernt. Danach kannst du einen neuen Künstler anlegen.'**
+  String studioDeleteMessage(int releases, int tracks, int others);
+
+  /// No description provided for @studioNothingYet.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch nichts veröffentlicht.'**
+  String get studioNothingYet;
+
+  /// No description provided for @studioDeleteReleaseTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'„{title}“ löschen?'**
+  String studioDeleteReleaseTitle(String title);
+
+  /// No description provided for @studioDeleteReleaseMessage.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Songs werden aus Demonify entfernt – auch aus Playlists und Lieblingssongs anderer Nutzer.'**
+  String get studioDeleteReleaseMessage;
+
+  /// No description provided for @studioFirstUploadHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Tippe auf „Hochladen“, um deine erste Single, EP oder dein erstes Album zu veröffentlichen.'**
+  String get studioFirstUploadHint;
+
+  /// No description provided for @shareCopyLink.
+  ///
+  /// In de, this message translates to:
+  /// **'Link kopieren'**
+  String get shareCopyLink;
+
+  /// No description provided for @shareLinkCopied.
+  ///
+  /// In de, this message translates to:
+  /// **'Link kopiert'**
+  String get shareLinkCopied;
+
+  /// No description provided for @shareVia.
+  ///
+  /// In de, this message translates to:
+  /// **'Teilen über …'**
+  String get shareVia;
+
+  /// No description provided for @playlistPublic.
+  ///
+  /// In de, this message translates to:
+  /// **'Öffentlich (per Link)'**
+  String get playlistPublic;
+
+  /// No description provided for @playlistPublicOverline.
+  ///
+  /// In de, this message translates to:
+  /// **'Öffentliche Playlist'**
+  String get playlistPublicOverline;
+
+  /// No description provided for @playlistNowPublic.
+  ///
+  /// In de, this message translates to:
+  /// **'Playlist ist jetzt öffentlich – angemeldete Demonify-Nutzer können sie über den Link öffnen.'**
+  String get playlistNowPublic;
+
+  /// No description provided for @playlistNowPrivate.
+  ///
+  /// In de, this message translates to:
+  /// **'Playlist ist jetzt privat – geteilte Links funktionieren für andere nicht mehr.'**
+  String get playlistNowPrivate;
+
+  /// No description provided for @playlistBy.
+  ///
+  /// In de, this message translates to:
+  /// **'von {name}'**
+  String playlistBy(String name);
+
+  /// No description provided for @libraryDevArtist.
+  ///
+  /// In de, this message translates to:
+  /// **'Dev-Künstler'**
+  String get libraryDevArtist;
+
+  /// No description provided for @libraryOwnArtist.
+  ///
+  /// In de, this message translates to:
+  /// **'Dein Künstler'**
+  String get libraryOwnArtist;
+
+  /// No description provided for @song.
+  ///
+  /// In de, this message translates to:
+  /// **'Song'**
+  String get song;
+
+  /// No description provided for @goToAlbum.
+  ///
+  /// In de, this message translates to:
+  /// **'Zum Album'**
+  String get goToAlbum;
+
+  /// No description provided for @trackUnavailable.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Audiodatei ist derzeit nicht verfügbar.'**
+  String get trackUnavailable;
 }
 
 class _SDelegate extends LocalizationsDelegate<S> {

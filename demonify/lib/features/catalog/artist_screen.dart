@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_exception.dart';
+import '../../core/share/share_links.dart';
+import '../auth/auth_controller.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/collection_header.dart';
@@ -84,6 +86,13 @@ class _ArtistBodyState extends ConsumerState<_ArtistBody> {
                 child: Text(_following ? s.following : s.follow),
               ),
               const SizedBox(width: DSpacing.s),
+              Builder(
+                builder: (bc) => IconButton(
+                  tooltip: s.share,
+                  icon: const Icon(Icons.ios_share_rounded),
+                  onPressed: () => shareContent(bc, apiBase: ref.read(apiProvider)?.apiBase ?? '', kind: ShareKind.artist, id: d.artist.id, title: d.artist.name),
+                ),
+              ),
               IconButton(
                 tooltip: s.shuffle,
                 icon: const Icon(Icons.shuffle_rounded),

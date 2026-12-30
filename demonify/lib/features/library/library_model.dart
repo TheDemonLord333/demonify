@@ -58,9 +58,38 @@ class ArtistLibraryEntry extends LibraryEntry {
 
 enum LibraryOrder { recent, name }
 
-/// Filtert die gemeinsame Eintragsliste (null = alles) und sortiert sie.
-List<LibraryEntry> libraryView(List<LibraryEntry> all, {LibraryFilter? filter, LibraryOrder order = LibraryOrder.recent}) {
-  final list = filter == null ? List.of(all) : all.where((e) => e.category == filter).toList();
+/// Feste Künstler oben in der Mediathek (Server: GET /library/pinned)
+class LibraryPinned {
+  const LibraryPinned({this.devArtists = const [], this.ownArtist});
+  final List<ArtistRef> devArtists;
+  final ArtistRef? ownArtist;
+  factory LibraryPinned.fromJson(Map<String, dynamic> j) => LibraryPinned(
+        devArtists: ((j['devArtists'] as List?) ?? const []).map((e) => ArtistRef.fromJson((e as Map).cast<String, dynamic>())).toList(),
+        ownArtist: j['ownArtist'] == null ? null : ArtistRef.fromJson((j['ownArtist'] as Map).cast<String, dynamic>()),
+      );
+}
+
+enum PinnedArtistKind { dev, own }
+
+/// Reihenfolge der Mediathek:
+///   1. Dev-Künstler  2. eigener Account-Künstler  3. Lieblingssongs  4. Downloads  5. alle weiteren Einträge.
+/// Diese Funktion liefert 1.–2. (ohne Doppelte, in der höchsten zutreffenden Kategorie);
+/// 3.–4. sind feste Kacheln; [libraryView] liefert 5. und lässt die hier gezeigten Künstler weg.
+List<(ArtistRef, PinnedArtistKind)> pinnedArtists(LibraryPinned p) {
+  final seen = <String>{};
+  final out = <(ArtistRef, PinnedArtistKind)>[];
+  for (final a in p.devArtists) {
+    if (seen.add(a.id)) out.add((a, PinnedArtistKind.dev));
+  }
+  final own = p.ownArtist;
+  if (own != null && seen.add(own.id)) out.add((own, PinnedArtistKind.own));
+  return out;
+}
+
+/// Filtert die gemeinsame Eintragsliste (null = alles) und sortiert sie. [excludeIds]: bereits fest
+/// oben angezeigte Künstler – jeder Eintrag erscheint nur einmal.
+List<LibraryEntry> libraryView(List<LibraryEntry> all, {LibraryFilter? filter, LibraryOrder order = LibraryOrder.recent, Set<String> excludeIds = const {}}) {
+  final list = (filter == null ? all : all.where((e) => e.category == filter)).where((e) => !(e is ArtistLibraryEntry && excludeIds.contains(e.id))).toList();
   switch (order) {
     case LibraryOrder.recent:
       final epoch = DateTime.fromMillisecondsSinceEpoch(0);

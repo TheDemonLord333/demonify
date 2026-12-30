@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/network/api_exception.dart';
+import '../../core/share/share_links.dart';
+import '../auth/auth_controller.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/async_view.dart';
@@ -69,6 +71,13 @@ class _PlaylistMenu extends ConsumerWidget {
               await actions.delete(detail.playlist.id);
               if (context.mounted) context.pop();
             }
+          } else if (v == 'public') {
+            await actions.setPublic(detail.playlist.id, !detail.playlist.isPublic);
+            if (context.mounted) showSnack(context, detail.playlist.isPublic ? s.playlistNowPrivate : s.playlistNowPublic);
+          } else if (v == 'share') {
+            if (context.mounted) {
+              await shareContent(context, apiBase: ref.read(apiProvider)?.apiBase ?? '', kind: ShareKind.playlist, id: detail.playlist.id, title: detail.playlist.name);
+            }
           } else if (v == 'order') {
             if (context.mounted) await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PlaylistReorderScreen(detail: detail)));
           }
@@ -77,9 +86,13 @@ class _PlaylistMenu extends ConsumerWidget {
         }
       },
       itemBuilder: (c) => [
-        PopupMenuItem(value: 'rename', child: Text(s.playlistRename)),
-        PopupMenuItem(value: 'order', child: Text(s.playlistEditOrder)),
-        PopupMenuItem(value: 'delete', child: Text(s.playlistDelete, style: const TextStyle(color: DColors.danger))),
+        if (detail.isOwner || detail.playlist.isPublic) PopupMenuItem(value: 'share', child: Text(s.share)),
+        if (detail.isOwner) ...[
+          CheckedPopupMenuItem(value: 'public', checked: detail.playlist.isPublic, child: Text(s.playlistPublic)),
+          PopupMenuItem(value: 'rename', child: Text(s.playlistRename)),
+          PopupMenuItem(value: 'order', child: Text(s.playlistEditOrder)),
+          PopupMenuItem(value: 'delete', child: Text(s.playlistDelete, style: const TextStyle(color: DColors.danger))),
+        ],
       ],
     );
   }
@@ -105,8 +118,12 @@ class _PlaylistBody extends ConsumerWidget {
             imageId: p.coverImageIds.isEmpty ? null : p.coverImageIds.first,
             icon: Icons.queue_music_rounded,
             title: p.name,
-            overline: s.playlist,
-            meta: [s.trackCount(tracks.length), formatLongDuration(Duration(milliseconds: detail.durationMs))].join(' • '),
+            overline: p.isPublic ? s.playlistPublicOverline : s.playlist,
+            meta: [
+              if (!detail.isOwner && detail.ownerName != null) s.playlistBy(detail.ownerName!),
+              s.trackCount(tracks.length),
+              formatLongDuration(Duration(milliseconds: detail.durationMs)),
+            ].join(' • '),
             playing: isThisPlaying,
             onPlay: tracks.isEmpty ? null : () => isThisPlaying ? player.pause() : player.playTracks(tracks, contextType: 'playlist', contextId: p.id),
             actions: [
@@ -133,7 +150,9 @@ class _PlaylistBody extends ConsumerWidget {
               track: e.track,
               showRelease: true,
               onTap: () => player.playTracks(tracks, index: i, contextType: 'playlist', contextId: p.id),
-              onRemoveFromPlaylist: () async {
+              onRemoveFromPlaylist: !detail.isOwner
+                  ? null
+                  : () async {
                 try {
                   await ref.read(playlistActionsProvider).removeEntry(p.id, e.entryId);
                 } catch (err) {

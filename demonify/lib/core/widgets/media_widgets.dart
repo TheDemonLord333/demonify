@@ -9,7 +9,9 @@ import '../../features/downloads/download_models.dart';
 import '../../features/player/player_providers.dart';
 import '../../features/playlists/add_to_playlist_sheet.dart';
 import '../../l10n/l10n.dart';
+import '../../features/auth/auth_controller.dart';
 import '../network/api_exception.dart';
+import '../share/share_links.dart';
 import '../theme/tokens.dart';
 import '../utils/format.dart';
 import 'async_view.dart';
@@ -186,6 +188,14 @@ Future<void> showTrackActions(BuildContext context, WidgetRef ref, Track track, 
                   close();
                   player.addToQueue([track]);
                   showSnack(context, s.addedToQueue);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.ios_share_rounded),
+                title: Text(s.share),
+                onTap: () {
+                  close();
+                  shareContent(context, apiBase: ref.read(apiProvider)?.apiBase ?? '', kind: ShareKind.track, id: track.id, title: track.title);
                 },
               ),
               if (dl?.status == DownloadStatus.done)
