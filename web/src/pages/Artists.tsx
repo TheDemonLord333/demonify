@@ -8,7 +8,16 @@ import { CreateArtistModal } from '../components/ArtistPicker';
 import { ImageCropper, type Crop } from '../components/ImageCropper';
 
 type Origin = 'MANUAL' | 'SCAN' | 'LEGACY';
-type AdminArtist = Artist & { releaseCount: number; trackCount: number; folder: string | null; origin: Origin };
+type AdminArtist = Artist & {
+  releaseCount: number;
+  trackCount: number;
+  folder: string | null;
+  origin: Origin;
+  /** Dev-Künstler: bei allen Nutzern ganz oben in der Mediathek */
+  isDevArtist: boolean;
+  /** Konto, dem dieser Account-Künstler gehört */
+  owner: { id: string; username: string } | null;
+};
 
 const ORIGIN_LABEL: Record<Origin, string> = { MANUAL: 'manuell', SCAN: 'automatisch (Scan)', LEGACY: 'Altbestand' };
 const ORIGIN_HINT: Record<Origin, string> = {
@@ -40,6 +49,31 @@ export function ArtistsPage() {
     try {
       await api(`/admin/artists/${a.id}`, { method: 'PATCH', body: { origin } });
       list.reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const patchArtist = async (a: AdminArtist, body: object) => {
+    setError(null);
+    try {
+      await api(`/admin/artists/${a.id}`, { method: 'PATCH', body });
+      list.reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  /** Account-Künstler einem Konto zuordnen – nur ausdrücklich, nie automatisch */
+  const assignOwner = async (a: AdminArtist) => {
+    const name = prompt(`Anmeldename des Kontos, dem „${a.name}“ gehören soll (leer = Zuordnung aufheben):`, a.owner?.username ?? '');
+    if (name === null) return;
+    if (!name.trim()) return patchArtist(a, { ownerUserId: null });
+    try {
+      const users = await api<{ items: Array<{ id: string; username: string }> }>('/admin/users');
+      const u = users.items.find((x) => x.username.toLowerCase() === name.trim().toLowerCase());
+      if (!u) return setError(`Kein Konto „${name.trim()}“ gefunden.`);
+      await patchArtist(a, { ownerUserId: u.id });
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -103,6 +137,8 @@ export function ArtistsPage() {
               <th>Veröffentlichungen</th>
               <th>Songs</th>
               <th>Ordner</th>
+              <th title="Dev-Künstler erscheinen bei allen Nutzern ganz oben in der Mediathek">Dev</th>
+              <th>Konto</th>
               <th>Herkunft</th>
               <th></th>
             </tr>
@@ -122,6 +158,14 @@ export function ArtistsPage() {
                 <td>{a.trackCount}</td>
                 <td className="dim ellipsis" style={{ maxWidth: 240 }}>
                   {a.folder ?? '–'}
+                </td>
+                <td title="Dev-Künstler: bei allen Nutzern ganz oben in der Mediathek">
+                  <input type="checkbox" checked={a.isDevArtist} aria-label={`${a.name} als Dev-Künstler`} onChange={(e) => void patchArtist(a, { isDevArtist: e.target.checked })} />
+                </td>
+                <td>
+                  <button className="btn small ghost" onClick={() => void assignOwner(a)} title="Account-Künstler einem Konto zuordnen">
+                    {a.owner ? a.owner.username : '–'}
+                  </button>
                 </td>
                 <td title={ORIGIN_HINT[a.origin]}>
                   <select value={a.origin} onChange={(e) => setOrigin(a, e.target.value as Origin)} aria-label="Herkunft">
