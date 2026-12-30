@@ -986,6 +986,13 @@ describe('Playlist-Sichtbarkeit und Rollen', () => {
     expect((await get(`/playlists/${id}`, alice.auth)).statusCode).toBe(404);
   });
 
+  it('Hörverlauf nimmt Wiedergaben aus Autoplay und geteilten Song-Links an', async () => {
+    const track = await env.db.track.findFirstOrThrow({ where: { available: true } });
+    for (const contextType of ['autoplay', 'track']) {
+      expect((await send('POST', '/library/history', alice.auth, { trackId: track.id, contextType })).statusCode).toBe(200);
+    }
+  });
+
   it('bestehende Playlists ohne Einstellung sind privat (Migrationsstandard)', async () => {
     const p = await env.db.playlist.create({ data: { ownerId: alice.id, name: 'Alt', searchText: 'alt' } });
     expect(p.visibility).toBe('PRIVATE');

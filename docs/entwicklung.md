@@ -81,10 +81,10 @@ TEST_DATABASE_URL=postgresql://demonify:devpass@127.0.0.1:5432/demonify_test npm
 
 (Unter Windows PowerShell: `$env:TEST_DATABASE_URL="…"; npm test`.)
 
-## Verwaltungswebseite
+## Webversion und Verwaltung
 
 ```bash
-cd admin-web
+cd web
 ```
 
 ```bash
@@ -95,7 +95,7 @@ npm ci
 npm run dev
 ```
 
-Aufruf: http://localhost:5173/admin/ – Vite leitet `/api` an `127.0.0.1:1340` weiter.
+Aufruf: http://localhost:5173/ (Musik-Web) und http://localhost:5173/admin/ (Verwaltung) – Vite leitet `/api` und die beiden `/.well-known`-Dateien an `127.0.0.1:1340` weiter. Ein Build (`npm run build`) erzeugt `dist/index.html` und `dist/admin/index.html` mit gemeinsamen Dateien unter `dist/assets/`.
 
 ## Flutter-App
 

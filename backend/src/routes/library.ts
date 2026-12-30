@@ -110,7 +110,7 @@ export default async function libraryRoutes(fastify: FastifyInstance) {
         body: z.object({
           trackId: z.uuid(),
           playedAt: z.iso.datetime().optional(),
-          contextType: z.enum(['release', 'playlist', 'artist', 'favorites', 'search', 'queue', 'downloads']).optional(),
+          contextType: z.enum(['release', 'playlist', 'artist', 'favorites', 'search', 'queue', 'downloads', 'autoplay', 'track', 'library']).optional(),
           contextId: z.string().max(64).optional(),
         }),
       },
