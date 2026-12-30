@@ -7,12 +7,26 @@ import { searchText } from '../lib/normalize.js';
 import { toTrackDto, trackInclude } from '../services/dto.js';
 import type { Db } from '../db.js';
 
-/** Playlists sind zunächst privat: jede Abfrage ist auf ownerId = angemeldeter Benutzer begrenzt. */
+/**
+ * Zugriff:
+ * - Ändern, Löschen, Einträge bearbeiten: nur der Besitzer (ownPlaylist)
+ * - Lesen: Besitzer immer; andere angemeldete Nutzer nur bei Sichtbarkeit PUBLIC (readablePlaylist).
+ *   Private Playlists erscheinen für andere als „nicht gefunden“ – auch wenn der Link bekannt ist.
+ *   Die Prüfung erfolgt bei jedem Abruf, Sichtbarkeitsänderungen wirken also sofort.
+ */
 async function ownPlaylist(db: Db, userId: string, id: string) {
   const p = await db.playlist.findFirst({ where: { id, ownerId: userId } });
   if (!p) throw notFound('Playlist nicht gefunden.');
   return p;
 }
+
+async function readablePlaylist(db: Db, userId: string, id: string) {
+  const p = await db.playlist.findUnique({ where: { id }, include: { owner: { select: { id: true, username: true, displayName: true } } } });
+  if (!p || (p.ownerId !== userId && p.visibility !== 'PUBLIC')) throw notFound('Playlist nicht gefunden oder privat.');
+  return p;
+}
+
+const visibilitySchema = z.enum(['PRIVATE', 'PUBLIC']);
 
 async function playlistCovers(db: Db, playlistId: string): Promise<string[]> {
   const entries = await db.playlistEntry.findMany({
@@ -50,6 +64,7 @@ export default async function playlistRoutes(fastify: FastifyInstance) {
         description: p.description,
         trackCount: p._count.entries,
         coverImageIds: await playlistCovers(app.db, p.id),
+        visibility: p.visibility,
         updatedAt: p.updatedAt.toISOString(),
       })),
     );
@@ -58,12 +73,28 @@ export default async function playlistRoutes(fastify: FastifyInstance) {
 
   app.post(
     '/',
-    { schema: { tags: ['Playlists'], body: z.object({ name: nameSchema, description: z.string().max(500).optional(), trackIds: z.array(z.uuid()).max(500).optional() }) } },
+    {
+      schema: {
+        tags: ['Playlists'],
+        body: z.object({
+          name: nameSchema,
+          description: z.string().max(500).optional(),
+          trackIds: z.array(z.uuid()).max(500).optional(),
+          visibility: visibilitySchema.default('PRIVATE'),
+        }),
+      },
+    },
     async (req) => {
       const userId = authOf(req).userId;
       const p = await app.db.$transaction(async (tx) => {
         const created = await tx.playlist.create({
-          data: { ownerId: userId, name: req.body.name, description: req.body.description?.trim() || null, searchText: searchText(req.body.name) },
+          data: {
+            ownerId: userId,
+            name: req.body.name,
+            description: req.body.description?.trim() || null,
+            searchText: searchText(req.body.name),
+            visibility: req.body.visibility,
+          },
         });
         const ids = req.body.trackIds ?? [];
         if (ids.length) {
@@ -72,12 +103,23 @@ export default async function playlistRoutes(fastify: FastifyInstance) {
         }
         return created;
       });
-      return { playlist: { id: p.id, name: p.name, description: p.description, trackCount: req.body.trackIds?.length ?? 0, coverImageIds: [], updatedAt: p.updatedAt.toISOString() } };
+      return {
+        playlist: {
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          trackCount: req.body.trackIds?.length ?? 0,
+          coverImageIds: [],
+          visibility: p.visibility,
+          updatedAt: p.updatedAt.toISOString(),
+        },
+      };
     },
   );
 
   app.get('/:id', { schema: { tags: ['Playlists'], params: idParam } }, async (req) => {
-    const p = await ownPlaylist(app.db, authOf(req).userId, req.params.id);
+    const userId = authOf(req).userId;
+    const p = await readablePlaylist(app.db, userId, req.params.id);
     const entries = await app.db.playlistEntry.findMany({
       where: { playlistId: p.id },
       orderBy: { position: 'asc' },
@@ -92,6 +134,9 @@ export default async function playlistRoutes(fastify: FastifyInstance) {
         coverImageIds: await playlistCovers(app.db, p.id),
         durationMs: entries.reduce((s, e) => s + e.track.durationMs, 0),
         updatedAt: p.updatedAt.toISOString(),
+        visibility: p.visibility,
+        isOwner: p.ownerId === userId,
+        owner: { id: p.owner.id, name: p.owner.displayName || p.owner.username },
       },
       entries: entries.map((e) => ({ entryId: e.id, position: e.position, addedAt: e.addedAt.toISOString(), track: toTrackDto(e.track) })),
     };
@@ -99,7 +144,13 @@ export default async function playlistRoutes(fastify: FastifyInstance) {
 
   app.patch(
     '/:id',
-    { schema: { tags: ['Playlists'], params: idParam, body: z.object({ name: nameSchema.optional(), description: z.string().max(500).nullable().optional() }) } },
+    {
+      schema: {
+        tags: ['Playlists'],
+        params: idParam,
+        body: z.object({ name: nameSchema.optional(), description: z.string().max(500).nullable().optional(), visibility: visibilitySchema.optional() }),
+      },
+    },
     async (req) => {
       const p = await ownPlaylist(app.db, authOf(req).userId, req.params.id);
       const updated = await app.db.playlist.update({
@@ -108,9 +159,12 @@ export default async function playlistRoutes(fastify: FastifyInstance) {
           name: req.body.name,
           searchText: req.body.name ? searchText(req.body.name) : undefined,
           description: req.body.description === undefined ? undefined : req.body.description?.trim() || null,
+          visibility: req.body.visibility,
         },
       });
-      return { playlist: { id: updated.id, name: updated.name, description: updated.description, updatedAt: updated.updatedAt.toISOString() } };
+      return {
+        playlist: { id: updated.id, name: updated.name, description: updated.description, visibility: updated.visibility, updatedAt: updated.updatedAt.toISOString() },
+      };
     },
   );
 

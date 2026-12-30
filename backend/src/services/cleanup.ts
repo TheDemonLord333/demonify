@@ -209,3 +209,54 @@ async function restore(moved: Array<{ from: string; to: string }>) {
     await fs.rename(m.to, m.from).catch(() => undefined);
   }
 }
+
+/**
+ * Eine Veröffentlichung ausdrücklich löschen (Künstlerbereich des Eigentümers): wie beim Künstler-Löschen
+ * werden nur die Audiodateien ihrer Tracks in den Papierkorb-Ordner verschoben; Bilder/Ordner bleiben,
+ * beim nächsten Scan kehrt nichts zurück. Kollaborationspartner, die nur hier vorkamen und vom Scan
+ * stammen, werden mit aufgeräumt; manuell angelegte Künstler bleiben.
+ */
+export async function deleteRelease(db: Db, config: AppConfig, releaseId: string) {
+  return withLibraryLock(config.DATABASE_URL, 'Gerade läuft ein Bibliotheksscan. Bitte nach dessen Ende erneut versuchen.', async () => {
+    const started = new Date();
+    const release = await db.release.findUnique({ where: { id: releaseId } });
+    if (!release) throw new ApiError(404, 'NOT_FOUND', 'Veröffentlichung nicht gefunden.');
+    const tracks = await db.track.findMany({ where: { releaseId }, select: { id: true, audioRelPath: true } });
+    const stamp = started.toISOString().replace(/[:T]/g, '-').slice(0, 19);
+    const trashRoot = path.join(config.MUSIC_DIR, TRASH_DIR, `${stamp} ${sanitizeSegment(release.title)} [${shortId(release.id)}]`);
+    const moved: Array<{ from: string; to: string }> = [];
+    try {
+      for (const t of tracks) {
+        const from = resolveInside(config.MUSIC_DIR, t.audioRelPath);
+        const to = path.join(trashRoot, t.audioRelPath);
+        await fs.mkdir(path.dirname(to), { recursive: true });
+        try {
+          await fs.rename(from, to);
+          moved.push({ from, to });
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue;
+          throw e;
+        }
+      }
+    } catch (e) {
+      await restore(moved);
+      throw new ApiError(500, 'FILE_MOVE_FAILED', `Audiodateien konnten nicht in den Papierkorb verschoben werden: ${(e as Error).message}`);
+    }
+    try {
+      await db.$transaction(async (tx) => {
+        await tx.track.deleteMany({ where: { releaseId } });
+        await tx.release.delete({ where: { id: releaseId } });
+      });
+    } catch (e) {
+      await restore(moved);
+      throw e;
+    }
+    await db.libraryIssue.updateMany({
+      where: { resolvedAt: null, OR: [{ trackId: { in: tracks.map((t) => t.id) } }, { relPath: { in: tracks.map((t) => t.audioRelPath) } }] },
+      data: { resolvedAt: new Date() },
+    });
+    const removedArtists = await pruneOrphanScanArtists(db, started).catch(() => [] as string[]);
+    await pruneOrphanCacheImages(db, config).catch(() => 0);
+    return { removedTracks: tracks.length, movedFiles: moved.length, trashFolder: moved.length ? toRel(config.MUSIC_DIR, trashRoot) : null, removedArtists };
+  });
+}

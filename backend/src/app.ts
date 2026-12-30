@@ -21,6 +21,7 @@ import { runLibraryScan } from './services/scanner.js';
 import { transcodeJob } from './services/transcoder.js';
 import { cleanupUploads } from './services/uploads.js';
 import { registerRoutes } from './routes/index.js';
+import wellKnownRoutes from './routes/wellknown.js';
 import { createMailer, type Mailer } from './services/mail.js';
 
 declare module 'fastify' {
@@ -151,6 +152,7 @@ export async function buildApp(config: AppConfig, db: Db, opts: { logger?: boole
   });
 
   await app.register(registerRoutes, { prefix: API_PREFIX });
+  await app.register(wellKnownRoutes);
 
   app.get('/api/v1/openapi.json', { schema: { hide: true } }, async () => app.swagger());
 

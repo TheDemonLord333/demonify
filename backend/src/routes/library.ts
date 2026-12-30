@@ -70,6 +70,16 @@ export default async function libraryRoutes(fastify: FastifyInstance) {
     return { saved: false };
   });
 
+  // ───────── Feste Einträge oben in der Mediathek: Dev-Künstler und eigener Account-Künstler
+  app.get('/pinned', { schema: { tags: ['Bibliothek'] } }, async (req) => {
+    const userId = authOf(req).userId;
+    const [dev, own] = await Promise.all([
+      app.db.artist.findMany({ where: { isDevArtist: true }, orderBy: { nameKey: 'asc' } }),
+      app.db.artist.findUnique({ where: { ownerUserId: userId } }),
+    ]);
+    return { devArtists: dev.map(toArtistDto), ownArtist: own ? toArtistDto(own) : null };
+  });
+
   // ───────── Gefolgte Künstler
   app.get('/artists', { schema: { tags: ['Bibliothek'], querystring: z.object(paging) } }, async (req) => {
     const userId = authOf(req).userId;

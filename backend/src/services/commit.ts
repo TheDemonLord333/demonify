@@ -57,13 +57,20 @@ function imageExtension(format: string): string {
  * (nie überschreibend) in die Bibliothek und erstellt alle Datenbankeinträge.
  * Idempotent über idempotencyKey; bei Fehlern werden angelegte Dateien/Ordner wieder entfernt.
  */
-export async function commitRelease(db: Db, config: AppConfig, userId: string, input: CommitInput): Promise<CommitResult> {
+export async function commitRelease(
+  db: Db,
+  config: AppConfig,
+  userId: string,
+  input: CommitInput,
+  opts: { uploadsOwnedBy?: string } = {},
+): Promise<CommitResult> {
   // 1) Idempotenz
   try {
     await db.uploadCommit.create({ data: { idempotencyKey: input.idempotencyKey, userId, status: 'PROCESSING' } });
   } catch (e) {
     if (!isUniqueViolation(e)) throw e;
     const prev = await db.uploadCommit.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
+    if (prev && prev.userId !== userId) throw conflict('Ungültiger Upload-Schlüssel.', undefined, 'COMMIT_KEY_TAKEN');
     if (prev?.status === 'DONE') return prev.result as unknown as CommitResult;
     if (prev?.status === 'PROCESSING') throw conflict('Dieser Upload wird bereits verarbeitet.', undefined, 'COMMIT_IN_PROGRESS');
     const retried = await db.uploadCommit.updateMany({
@@ -76,7 +83,7 @@ export async function commitRelease(db: Db, config: AppConfig, userId: string, i
   const createdFiles: string[] = [];
   const createdDirs: string[] = [];
   try {
-    const result = await doCommit(db, config, input, createdFiles, createdDirs);
+    const result = await doCommit(db, config, input, createdFiles, createdDirs, opts.uploadsOwnedBy);
     await db.uploadCommit.update({
       where: { idempotencyKey: input.idempotencyKey },
       data: { status: 'DONE', releaseId: result.releaseId, result: result as unknown as Prisma.InputJsonValue },
@@ -92,7 +99,14 @@ export async function commitRelease(db: Db, config: AppConfig, userId: string, i
   }
 }
 
-async function doCommit(db: Db, config: AppConfig, input: CommitInput, createdFiles: string[], createdDirs: string[]): Promise<CommitResult> {
+async function doCommit(
+  db: Db,
+  config: AppConfig,
+  input: CommitInput,
+  createdFiles: string[],
+  createdDirs: string[],
+  uploadsOwnedBy?: string,
+): Promise<CommitResult> {
   if (input.tracks.length === 0 && !input.release.coverUploadId) throw badRequest('Keine Audiodateien ausgewählt.');
   const uploadIds = [...input.tracks.map((t) => t.uploadId)];
   if (new Set(uploadIds).size !== uploadIds.length) throw badRequest('Eine Audiodatei wurde mehrfach zugeordnet.');
@@ -110,7 +124,7 @@ async function doCommit(db: Db, config: AppConfig, input: CommitInput, createdFi
   const byId = new Map(uploads.map((u) => [u.id, u]));
   for (const id of allUploadIds) {
     const u = byId.get(id);
-    if (!u) throw notFound(`Upload ${id} nicht gefunden.`);
+    if (!u || (uploadsOwnedBy && u.userId !== uploadsOwnedBy)) throw notFound(`Upload ${id} nicht gefunden.`);
     if (u.status !== 'VALIDATED') throw new ApiError(422, 'UPLOAD_NOT_READY', `„${u.originalName}“ ist nicht geprüft oder ungültig.`);
   }
   for (const t of input.tracks) {

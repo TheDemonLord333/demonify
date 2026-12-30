@@ -1,17 +1,36 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { Readable } from 'node:stream';
 import { z } from 'zod';
 import { authOf } from '../../plugins/auth.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import { abortUpload, appendChunk, completeUpload, createUpload, toUploadDto } from '../../services/uploads.js';
-import { commitRelease } from '../../services/commit.js';
+import { commitRelease, type CommitInput } from '../../services/commit.js';
+
+export interface UploadScope {
+  /** Nur eigene Uploads verwenden (Künstlerbereich normaler Nutzer) */
+  ownUploadsOnly: boolean;
+  /** Prüft/erzwingt vor dem Abschluss die Künstlerzuordnung (Künstlerbereich) */
+  beforeCommit?: (req: FastifyRequest, body: CommitInput) => Promise<CommitInput>;
+}
 
 export default async function adminUploadRoutes(fastify: FastifyInstance) {
+  await registerUploadRoutes(fastify, { ownUploadsOnly: false });
+}
+
+/** Abschnitts-Upload und Abschluss – gemeinsam für Verwaltung (/admin) und Künstlerbereich (/studio). */
+export async function registerUploadRoutes(fastify: FastifyInstance, scope: UploadScope) {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
   const cfg = app.config;
   const idParam = z.object({ id: z.uuid() });
   const chunkBytes = cfg.UPLOAD_CHUNK_MB * 1024 * 1024;
+
+  /** Im Künstlerbereich nur eigene Uploads (fremde erscheinen als „nicht gefunden“) */
+  async function accessible(req: FastifyRequest, id: string) {
+    const u = await app.db.upload.findUnique({ where: { id } });
+    if (!u || (scope.ownUploadsOnly && u.userId !== authOf(req).userId)) throw notFound('Upload nicht gefunden.');
+    return u;
+  }
 
   app.get('/uploads/config', { schema: { tags: ['Upload'] } }, async () => ({
     chunkSize: chunkBytes,
@@ -36,8 +55,7 @@ export default async function adminUploadRoutes(fastify: FastifyInstance) {
   );
 
   app.get('/uploads/:id', { schema: { tags: ['Upload'], params: idParam } }, async (req) => {
-    const u = await app.db.upload.findUnique({ where: { id: req.params.id } });
-    if (!u) throw notFound('Upload nicht gefunden.');
+    const u = await accessible(req, req.params.id);
     return { upload: toUploadDto(u) };
   });
 
@@ -52,6 +70,7 @@ export default async function adminUploadRoutes(fastify: FastifyInstance) {
       if (!String(req.headers['content-type'] ?? '').startsWith('application/octet-stream')) {
         throw badRequest('Content-Type muss application/octet-stream sein.');
       }
+      if (scope.ownUploadsOnly) await accessible(req, req.params.id);
       const u = await appendChunk(app.db, cfg, req.params.id, req.headers['upload-offset'], req.body as Readable, chunkBytes);
       reply.header('upload-offset', String(u.receivedSize));
       return { upload: toUploadDto(u) };
@@ -59,11 +78,13 @@ export default async function adminUploadRoutes(fastify: FastifyInstance) {
   );
 
   app.post('/uploads/:id/complete', { schema: { tags: ['Upload'], params: idParam } }, async (req) => {
+    if (scope.ownUploadsOnly) await accessible(req, req.params.id);
     const u = await completeUpload(app.db, cfg, req.params.id);
     return { upload: toUploadDto(u) };
   });
 
   app.delete('/uploads/:id', { schema: { tags: ['Upload'], params: idParam } }, async (req) => {
+    if (scope.ownUploadsOnly) await accessible(req, req.params.id);
     const u = await abortUpload(app.db, cfg, req.params.id);
     return { upload: toUploadDto(u) };
   });
@@ -105,7 +126,8 @@ export default async function adminUploadRoutes(fastify: FastifyInstance) {
       },
     },
     async (req) => {
-      const result = await commitRelease(app.db, cfg, authOf(req).userId, req.body);
+      const input = scope.beforeCommit ? await scope.beforeCommit(req, req.body) : req.body;
+      const result = await commitRelease(app.db, cfg, authOf(req).userId, input, { uploadsOwnedBy: scope.ownUploadsOnly ? authOf(req).userId : undefined });
       return { result };
     },
   );

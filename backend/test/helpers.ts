@@ -89,11 +89,11 @@ export function makePng(file: string, color = 'purple', size = 64) {
 }
 
 /** Datei per Abschnitts-Upload hochladen und prüfen lassen */
-export async function uploadFileChunked(env: TestEnv, auth: Record<string, string>, file: string, kind: 'AUDIO' | 'IMAGE', name?: string) {
+export async function uploadFileChunked(env: TestEnv, auth: Record<string, string>, file: string, kind: 'AUDIO' | 'IMAGE', name?: string, base = 'admin') {
   const data = await fs.readFile(file);
   const create = await env.app.inject({
     method: 'POST',
-    url: '/api/v1/admin/uploads',
+    url: `/api/v1/${base}/uploads`,
     headers: auth,
     payload: { kind, filename: name ?? path.basename(file), size: data.length },
   });
@@ -102,13 +102,13 @@ export async function uploadFileChunked(env: TestEnv, auth: Record<string, strin
   for (let off = 0; off < data.length; off += chunkSize) {
     const res = await env.app.inject({
       method: 'PUT',
-      url: `/api/v1/admin/uploads/${upload.id}/content`,
+      url: `/api/v1/${base}/uploads/${upload.id}/content`,
       headers: { ...auth, 'content-type': 'application/octet-stream', 'upload-offset': String(off) },
       payload: data.subarray(off, Math.min(off + chunkSize, data.length)),
     });
     if (res.statusCode !== 200) throw new Error(res.body);
   }
-  const done = await env.app.inject({ method: 'POST', url: `/api/v1/admin/uploads/${upload.id}/complete`, headers: auth });
+  const done = await env.app.inject({ method: 'POST', url: `/api/v1/${base}/uploads/${upload.id}/complete`, headers: auth });
   return done.json() as { upload: { id: string; status: string; error: string | null; probe: Record<string, unknown> } };
 }
 

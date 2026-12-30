@@ -11,15 +11,17 @@ const bool = z
   .enum(['true', 'false', '1', '0', 'yes', 'no'])
   .transform((v) => v === 'true' || v === '1' || v === 'yes');
 
-const csv = z
-  .string()
-  .default('')
-  .transform((v) =>
-    v
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
-  );
+const csvWithDefault = (def: string) =>
+  z
+    .string()
+    .default(def)
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    );
+const csv = csvWithDefault('');
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('production'),
@@ -90,6 +92,16 @@ const schema = z.object({
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(240).default(30),
   /** Gültigkeit von Links zur E-Mail-Bestätigung */
   EMAIL_VERIFY_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+
+  /**
+   * Universal Links (iOS) / App Links (Android): Inhalte der Domain-Zuordnungsdateien
+   * /.well-known/apple-app-site-association und /.well-known/assetlinks.json.
+   * APPLE_APP_IDS: <Team-ID>.<Bundle-ID>, kommagetrennt.
+   * ANDROID_CERT_SHA256: SHA-256-Fingerabdrücke der Signaturzertifikate (AA:BB:…), kommagetrennt.
+   */
+  APPLE_APP_IDS: csvWithDefault('LWL7HM459L.me.thedemonlord333.demonify'),
+  ANDROID_PACKAGE: z.string().default('me.thedemonlord333.demonify'),
+  ANDROID_CERT_SHA256: csv,
 
   OPENAPI_UI: bool.default(true),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),

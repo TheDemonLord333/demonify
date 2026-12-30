@@ -91,11 +91,25 @@ export default async function adminCatalogRoutes(fastify: FastifyInstance) {
       const { offset, limit, q } = req.query;
       const where: Prisma.ArtistWhereInput = q ? { searchText: { contains: normalizeQuery(q) } } : {};
       const [items, total] = await Promise.all([
-        app.db.artist.findMany({ where, orderBy: { nameKey: 'asc' }, skip: offset, take: limit, include: { _count: { select: { releases: true, tracks: true } } } }),
+        app.db.artist.findMany({
+          where,
+          orderBy: { nameKey: 'asc' },
+          skip: offset,
+          take: limit,
+          include: { _count: { select: { releases: true, tracks: true } }, owner: { select: { id: true, username: true } } },
+        }),
         app.db.artist.count({ where }),
       ]);
       return page(
-        items.map((a) => ({ ...toArtistDto(a), releaseCount: a._count.releases, trackCount: a._count.tracks, folder: a.folderRelPath, origin: a.origin })),
+        items.map((a) => ({
+          ...toArtistDto(a),
+          releaseCount: a._count.releases,
+          trackCount: a._count.tracks,
+          folder: a.folderRelPath,
+          origin: a.origin,
+          isDevArtist: a.isDevArtist,
+          owner: a.owner,
+        })),
         offset,
         limit,
         total,
@@ -115,15 +129,39 @@ export default async function adminCatalogRoutes(fastify: FastifyInstance) {
       schema: {
         tags: ['Verwaltung'],
         params: idParam,
-        body: z.object({ name: z.string().min(1).max(200).optional(), origin: z.enum(['MANUAL', 'SCAN']).optional() }),
+        body: z.object({
+          name: z.string().min(1).max(200).optional(),
+          origin: z.enum(['MANUAL', 'SCAN']).optional(),
+          /** Dev-Künstler: erscheint bei allen Nutzern ganz oben in der Mediathek */
+          isDevArtist: z.boolean().optional(),
+          /** Account-Künstler einem Konto zuordnen (null = Zuordnung aufheben). Ein Konto besitzt höchstens einen Künstler. */
+          ownerUserId: z.uuid().nullable().optional(),
+        }),
       },
     },
     async (req) => {
-    if (req.body.origin) {
+    const { origin, isDevArtist, ownerUserId } = req.body;
+    if (origin !== undefined || isDevArtist !== undefined || ownerUserId !== undefined) {
+      if (ownerUserId) {
+        const user = await app.db.user.findUnique({ where: { id: ownerUserId }, include: { ownArtist: { select: { id: true, name: true } } } });
+        if (!user) throw notFound('Benutzer nicht gefunden.');
+        if (user.ownArtist && user.ownArtist.id !== req.params.id) {
+          throw conflict(`„${user.username}“ besitzt bereits den Künstler „${user.ownArtist.name}“.`, undefined, 'ARTIST_ALREADY_OWNED');
+        }
+      }
       // Herkunft einstufen: SCAN = darf nach einem Scan automatisch entfernt werden, MANUAL = bleibt
-      const a = await app.db.artist.update({ where: { id: req.params.id }, data: { origin: req.body.origin } }).catch(() => null);
+      const a = await app.db.artist
+        .update({
+          where: { id: req.params.id },
+          // Ein Account-Künstler wird nie automatisch aufgeräumt
+          data: { origin: ownerUserId ? 'MANUAL' : origin, isDevArtist, ownerUserId },
+        })
+        .catch((e) => {
+          if (isUniqueViolation(e)) throw conflict('Dieses Konto besitzt bereits einen Künstler.', undefined, 'ARTIST_ALREADY_OWNED');
+          return null;
+        });
       if (!a) throw notFound('Künstler nicht gefunden.');
-      if (!req.body.name) return { artist: { ...toArtistDto(a), origin: a.origin } };
+      if (!req.body.name) return { artist: { ...toArtistDto(a), origin: a.origin, isDevArtist: a.isDevArtist, ownerUserId: a.ownerUserId } };
     }
     if (!req.body.name) throw badRequest('Keine Änderung angegeben.');
     const { name, key } = validateArtistName(req.body.name);
